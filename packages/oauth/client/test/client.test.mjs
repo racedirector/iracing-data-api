@@ -442,17 +442,14 @@ for (const response of [
   });
 }
 
-test("refresh preserves a stored refresh token when the response omits rotation", async () => {
+test("refresh clears the stored refresh token when the response omits rotation", async () => {
   const { client, sessionStore } = setup();
   const stored = token({ access_token: jwt(1), refresh_token: jwt(future()) });
   sessionStore.set("session", stored);
   const issued = token();
   mockFetch(async () => json(issued));
-  assert.deepEqual(await client.restoreSessionForId("session"), {
-    ...stored,
-    ...issued,
-  });
-  assert.deepEqual(sessionStore.get("session"), { ...stored, ...issued });
+  assert.deepEqual(await client.restoreSessionForId("session"), issued);
+  assert.deepEqual(sessionStore.get("session"), issued);
 });
 
 test("concurrent restorations share refresh through persistence and use rotated tokens later", async () => {
@@ -479,7 +476,6 @@ test("concurrent restorations share refresh through persistence and use rotated 
     scope: "iracing.auth iracing.profile",
   });
   const rotated = token({ refresh_token: jwt(future() + 1) });
-  const expected = { ...old, ...rotated };
   backing.set("session", old);
   const requestStarted = deferred();
   const response = deferred();
@@ -510,21 +506,18 @@ test("concurrent restorations share refresh through persistence and use rotated 
   callers.push(restore());
   allowWrite.resolve();
   const results = await Promise.all(callers);
-  for (const session of results) assert.deepEqual(session, expected);
+  for (const session of results) assert.deepEqual(session, rotated);
   assert.equal(writes, 1);
-  assert.deepEqual(await client.restoreSessionForId("session"), expected);
+  assert.deepEqual(await client.restoreSessionForId("session"), rotated);
   assert.equal(refreshTokens.length, 1);
 
-  backing.set("session", { ...expected, access_token: jwt(1) });
+  backing.set("session", { ...rotated, access_token: jwt(1) });
   const next = token({ refresh_token: jwt(future() + 2) });
   mockFetch(async (_url, options) => {
     refreshTokens.push(new URLSearchParams(options.body).get("refresh_token"));
     return json(next);
   });
-  assert.deepEqual(await client.restoreSessionForId("session"), {
-    ...expected,
-    ...next,
-  });
+  assert.deepEqual(await client.restoreSessionForId("session"), next);
   assert.deepEqual(refreshTokens, [old.refresh_token, rotated.refresh_token]);
   assert.equal(writes, 2);
 });
@@ -559,7 +552,7 @@ test("a delayed stale read rechecks the persisted session after refresh complete
 });
 
 for (const failure of ["oauth", "transport", "malformed", "persistence"]) {
-  test(`concurrent ${failure} failure clears refresh coordination for retry`, async () => {
+  test(`concurrent ${failure} failure clears refresh coordination for a newer stored grant`, async () => {
     const backing = new InMemoryStore();
     const response = deferred();
     const started = deferred();
@@ -579,8 +572,13 @@ for (const failure of ["oauth", "transport", "malformed", "persistence"]) {
     const old = token({ access_token: jwt(1), refresh_token: jwt(future()) });
     backing.set("session", old);
     let requests = 0;
-    mockFetch(async () => {
+    mockFetch(async (_url, options) => {
       requests++;
+      assert.equal(requests, 1);
+      assert.equal(
+        new URLSearchParams(options.body).get("refresh_token"),
+        old.refresh_token,
+      );
       started.resolve();
       await response.promise;
       if (failure === "transport") throw new Error("Fixture transport failure");
@@ -612,9 +610,23 @@ for (const failure of ["oauth", "transport", "malformed", "persistence"]) {
     }
     assert.deepEqual(backing.get("session"), old);
     failWrite = false;
-    const rotated = token({ refresh_token: jwt(future() + 2) });
-    mockFetch(async () => {
+    if (failure === "persistence") {
+      await assert.rejects(
+        client.restoreSessionForId("session"),
+        /already consumed/,
+      );
+      assert.equal(requests, 1);
+    }
+
+    const newer = { ...old, refresh_token: jwt(future() + 2) };
+    backing.set("session", newer);
+    const rotated = token({ refresh_token: jwt(future() + 3) });
+    mockFetch(async (_url, options) => {
       requests++;
+      assert.equal(
+        new URLSearchParams(options.body).get("refresh_token"),
+        newer.refresh_token,
+      );
       return json(rotated);
     });
     assert.deepEqual(await client.restoreSessionForId("session"), rotated);

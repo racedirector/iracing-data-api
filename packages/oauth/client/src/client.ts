@@ -14,19 +14,19 @@
  * store supplies durable single-document behavior, while generic memory/disk stores
  * have weaker, different guarantees.
  *
- * Expired-session restoration treats refresh_token as opaque and delegates validity
- * to the authorization server. Concurrent restoration of one ID within this instance
- * shares one promise through response merge and persistence; different IDs remain
- * independent. Re-read storage before consuming a grant so delayed readers do not
- * refresh the previous credential. Omitted response fields retain stored values;
- * rotated refresh tokens replace them only after persistence completes.
+ * Session restoration treats refresh tokens as opaque single-use credentials.
+ * Concurrent restoration of one ID shares the exchange and persistence; different
+ * IDs remain independent. Re-read storage before exchanging a stored credential.
+ * The new grant replaces the old document, including omissions, after persistence
+ * succeeds. Access-only grants use actual JWT expiry without early refresh.
  *
- * Failures clear the single-flight entry, not authorization uncertainty. Applications
- * must decide safe retry/quarantine from grant-consumption evidence; this generic
- * client supplies no cross-instance/process lock or automatic durable quarantine.
- * Refresh() alone neither stores nor coordinates tokens. JWT convenience helpers
+ * If persistence rejects after a successful exchange, this instance blocks the
+ * consumed credential for that session ID. Uncertain exchange outcomes and
+ * restart/cross-instance safety remain https://github.com/racedirector/iracing-data-api/issues/600.
+ * Direct refresh() neither stores nor coordinates tokens. JWT convenience helpers
  * remain separate from opaque-refresh restoration. Never log retained raw errors.
  */
+import { createHash } from "node:crypto";
 import {
   OAuthTokenResponseSchema,
   OAuthPasswordLimitedGrantParametersSchema,
@@ -129,6 +129,9 @@ export class OAuthClient {
     string,
     Promise<OAuthTokenResponse>
   >();
+
+  // Retain one credential fingerprint per failed session write until a new grant is stored.
+  private readonly consumedRefreshFingerprints = new Map<string, string>();
 
   protected authorizationServer: oauth.AuthorizationServer;
   protected authorizationClient: oauth.Client;
@@ -426,7 +429,31 @@ export class OAuthClient {
         response,
       );
 
-      return await parseProcessedTokenResponse(result);
+      const refreshed = await parseProcessedTokenResponse(result);
+
+      const replacement = refreshed.refresh_token;
+
+      const lifetime = refreshed.refresh_token_expires_in;
+
+      if (!refreshed.access_token.trim() || refreshed.expires_in <= 0) {
+        throw new Error("Invalid access token or lifetime.");
+      }
+
+      if (
+        replacement !== undefined &&
+        (!replacement.trim() || replacement === token)
+      ) {
+        throw new Error("Invalid replacement refresh token.");
+      }
+
+      if (
+        lifetime !== undefined &&
+        (replacement === undefined || lifetime <= 0)
+      ) {
+        throw new Error("Invalid refresh token lifetime.");
+      }
+
+      return refreshed;
     } catch (error) {
       if (error instanceof oauth.ResponseBodyError) {
         throw OAuthRefreshError.from(error);
@@ -514,6 +541,7 @@ export class OAuthClient {
    */
   private async storeSession(sessionId: string, session: OAuthTokenResponse) {
     await this.sessionStore.set(sessionId, session);
+    this.consumedRefreshFingerprints.delete(sessionId);
   }
 
   /**
@@ -523,6 +551,7 @@ export class OAuthClient {
    * @returns {Promise<OAuthTokenResponse>} The complete persisted session.
    * @throws {OAuthRefreshError} If the session does not exist, is missing a refresh token,
    *   or the authorization server rejects the refresh grant.
+   * @throws {Error} If the credential was already consumed, grant validation fails, or persistence fails.
    */
   private async refreshSessionForSessionId(sessionId: string) {
     const session = await this.getSession(sessionId);
@@ -533,7 +562,7 @@ export class OAuthClient {
 
     // A delayed restoration may have read the old session before another
     // refresh finished. Recheck storage before using a single-use token.
-    if (!this.shouldRefreshAccessToken(session.access_token)) {
+    if (!this.shouldRefreshAccessToken(session)) {
       return session;
     }
 
@@ -541,16 +570,26 @@ export class OAuthClient {
       throw OAuthRefreshError.missingRefreshToken(sessionId);
     }
 
+    const fingerprint = createHash("sha256")
+      .update(session.refresh_token)
+      .digest("hex");
+
+    if (this.consumedRefreshFingerprints.get(sessionId) === fingerprint) {
+      throw new Error(
+        "Session refresh token was already consumed before persistence failed.",
+      );
+    }
+
     const refreshed = await this.refresh(session.refresh_token);
 
-    const updatedSession = {
-      ...session,
-      ...refreshed,
-    };
+    try {
+      await this.storeSession(sessionId, refreshed);
+    } catch (error) {
+      this.consumedRefreshFingerprints.set(sessionId, fingerprint);
+      throw error;
+    }
 
-    await this.storeSession(sessionId, updatedSession);
-
-    return updatedSession;
+    return refreshed;
   }
 
   /**
@@ -566,12 +605,15 @@ export class OAuthClient {
     return decodeAccessToken(accessToken);
   }
 
-  private shouldRefreshAccessToken(accessToken: string) {
-    return isAccessTokenExpired(accessToken, this.earlyRefreshWindowMs);
+  private shouldRefreshAccessToken(session: OAuthTokenResponse) {
+    return isAccessTokenExpired(
+      session.access_token,
+      session.refresh_token ? this.earlyRefreshWindowMs : 0,
+    );
   }
 
   /**
-   * Restores a session, refreshing expired tokens or tokens within the configured early refresh window.
+   * Restores a session, refreshing at expiry or within the configured early window for renewable grants.
    *
    * @param {string} sessionId - The session identifier to load.
    * @returns {Promise<OAuthTokenResponse | undefined>} The stored session, or `undefined` when no session exists.
@@ -581,31 +623,25 @@ export class OAuthClient {
   async restoreSessionForId(
     sessionId: string,
   ): Promise<OAuthTokenResponse | undefined> {
-    // Get the session
     const session = await this.getSession(sessionId);
 
-    if (session) {
-      if (this.shouldRefreshAccessToken(session.access_token)) {
-        let refresh = this.sessionRefreshes.get(sessionId);
+    const pendingRefresh = this.sessionRefreshes.get(sessionId);
 
-        if (!refresh) {
-          refresh = this.refreshSessionForSessionId(sessionId).finally(() => {
-            // Keep coordination through persistence, and clear failures so a
-            // subsequent restoration can retry without a cached rejection.
-            if (this.sessionRefreshes.get(sessionId) === refresh) {
-              this.sessionRefreshes.delete(sessionId);
-            }
-          });
-          this.sessionRefreshes.set(sessionId, refresh);
-        }
+    if (pendingRefresh) {
+      return await pendingRefresh;
+    }
 
-        return await refresh;
-      }
-
+    if (!session || !this.shouldRefreshAccessToken(session)) {
       return session;
     }
 
-    return undefined;
+    const refresh = this.refreshSessionForSessionId(sessionId).finally(() => {
+      this.sessionRefreshes.delete(sessionId);
+    });
+
+    this.sessionRefreshes.set(sessionId, refresh);
+
+    return await refresh;
   }
 
   /**

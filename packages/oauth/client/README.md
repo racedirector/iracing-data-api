@@ -78,10 +78,20 @@ Omitting the option (or setting it to zero) preserves the existing behavior:
 refresh only when the current clock is strictly past expiry.
 This policy applies to `restoreSessionForId()` and therefore
 `makeProtectedRequest()`, not direct `refresh()` calls or JWT validation.
-Early refresh uses the same opaque refresh credential, rotation, persistence,
-and same-instance single-flight behavior as expired-token refresh. It requires
-a stored refresh token even if the access token is still valid; it does not
-add cross-instance coordination or safe automatic retry after uncertain grants.
+Early refresh applies to renewable sessions. An access-only grant stays usable
+through its JWT expiry under the existing clock policy. Once expired, restoration
+fails with `MISSING_REFRESH_TOKEN` before contacting iRacing.
+
+Refresh tokens are opaque and single-use. The SDK persists the new grant before
+returning it to coalesced callers. Omitted refresh credentials, refresh lifetimes,
+and scopes stay absent from the new document. The SDK uses the access token's
+JWT expiry for restoration.
+
+If a refresh succeeds but storing the result fails, all callers sharing the
+refresh receive the write error. The same client blocks reuse of that consumed
+credential for the session key and can use a different credential explicitly
+provided by the store. Uncertain network or response-processing outcomes and
+durable recovery across clients or restarts are tracked in [#600](https://github.com/racedirector/iracing-data-api/issues/600).
 
 ## Durable single-document token storage
 
