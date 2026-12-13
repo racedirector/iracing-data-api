@@ -20,8 +20,10 @@
  * The new grant replaces the old document, including omissions, after persistence
  * succeeds. Access-only grants use actual JWT expiry without early refresh.
  *
- * If persistence rejects after a successful exchange, this instance blocks the
- * consumed credential for that session ID. Uncertain exchange outcomes and
+ * If persistence rejects after a successful exchange, this instance blocks
+ * restoration of the failed grant and reuse of the consumed refresh credential.
+ * Both protections last until a successful write for that session ID.
+ * Uncertain exchange outcomes and
  * restart/cross-instance safety remain https://github.com/racedirector/iracing-data-api/issues/600.
  * Direct refresh() neither stores nor coordinates tokens. JWT convenience helpers
  * remain separate from opaque-refresh restoration. Never log retained raw errors.
@@ -59,6 +61,16 @@ function parseProcessedTokenResponse(result: oauth.TokenEndpointResponse) {
     ...result,
     token_type: result.token_type === "bearer" ? "Bearer" : result.token_type,
   });
+}
+
+function tokenFingerprint(token: string) {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+function grantFingerprint(session: OAuthTokenResponse) {
+  return session.refresh_token
+    ? `refresh:${tokenFingerprint(session.refresh_token)}`
+    : `access:${tokenFingerprint(session.access_token)}`;
 }
 
 /**
@@ -130,8 +142,11 @@ export class OAuthClient {
     Promise<OAuthTokenResponse>
   >();
 
-  // Retain one credential fingerprint per failed session write until a new grant is stored.
-  private readonly consumedRefreshFingerprints = new Map<string, string>();
+  // Keep unresolved fingerprints for each key until a successful session write.
+  private readonly failedRefreshWrites = new Map<
+    string,
+    { consumed: Set<string>; candidates: Set<string> }
+  >();
 
   protected authorizationServer: oauth.AuthorizationServer;
   protected authorizationClient: oauth.Client;
@@ -541,7 +556,20 @@ export class OAuthClient {
    */
   private async storeSession(sessionId: string, session: OAuthTokenResponse) {
     await this.sessionStore.set(sessionId, session);
-    this.consumedRefreshFingerprints.delete(sessionId);
+    this.failedRefreshWrites.delete(sessionId);
+  }
+
+  private assertGrantWasPersisted(
+    sessionId: string,
+    session: OAuthTokenResponse,
+  ) {
+    const failures = this.failedRefreshWrites.get(sessionId);
+
+    if (failures?.candidates.has(grantFingerprint(session))) {
+      throw new Error(
+        "Cannot restore an OAuth grant whose session write failed.",
+      );
+    }
   }
 
   /**
@@ -562,6 +590,8 @@ export class OAuthClient {
 
     // A delayed restoration may have read the old session before another
     // refresh finished. Recheck storage before using a single-use token.
+    this.assertGrantWasPersisted(sessionId, session);
+
     if (!this.shouldRefreshAccessToken(session)) {
       return session;
     }
@@ -570,11 +600,9 @@ export class OAuthClient {
       throw OAuthRefreshError.missingRefreshToken(sessionId);
     }
 
-    const fingerprint = createHash("sha256")
-      .update(session.refresh_token)
-      .digest("hex");
+    const fingerprint = tokenFingerprint(session.refresh_token);
 
-    if (this.consumedRefreshFingerprints.get(sessionId) === fingerprint) {
+    if (this.failedRefreshWrites.get(sessionId)?.consumed.has(fingerprint)) {
       throw new Error(
         "Session refresh token was already consumed before persistence failed.",
       );
@@ -582,10 +610,19 @@ export class OAuthClient {
 
     const refreshed = await this.refresh(session.refresh_token);
 
+    const candidate = grantFingerprint(refreshed);
+
     try {
       await this.storeSession(sessionId, refreshed);
     } catch (error) {
-      this.consumedRefreshFingerprints.set(sessionId, fingerprint);
+      const failures = this.failedRefreshWrites.get(sessionId) ?? {
+        consumed: new Set<string>(),
+        candidates: new Set<string>(),
+      };
+
+      failures.consumed.add(fingerprint);
+      failures.candidates.add(candidate);
+      this.failedRefreshWrites.set(sessionId, failures);
       throw error;
     }
 
@@ -618,7 +655,7 @@ export class OAuthClient {
    * @param {string} sessionId - The session identifier to load.
    * @returns {Promise<OAuthTokenResponse | undefined>} The stored session, or `undefined` when no session exists.
    * @throws {OAuthRefreshError} If a stored session must be refreshed and the refresh fails.
-   * @throws {Error} If the stored access token is malformed.
+   * @throws {Error} If the stored access token is malformed or its grant failed to persist.
    */
   async restoreSessionForId(
     sessionId: string,
@@ -631,7 +668,13 @@ export class OAuthClient {
       return await pendingRefresh;
     }
 
-    if (!session || !this.shouldRefreshAccessToken(session)) {
+    if (!session) {
+      return undefined;
+    }
+
+    this.assertGrantWasPersisted(sessionId, session);
+
+    if (!this.shouldRefreshAccessToken(session)) {
       return session;
     }
 

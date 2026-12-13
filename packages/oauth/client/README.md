@@ -88,10 +88,15 @@ and scopes stay absent from the new document. The SDK uses the access token's
 JWT expiry for restoration.
 
 If a refresh succeeds but storing the result fails, all callers sharing the
-refresh receive the write error. The same client blocks reuse of that consumed
-credential for the session key and can use a different credential explicitly
-provided by the store. Uncertain network or response-processing outcomes and
-durable recovery across clients or restarts are tracked in [#600](https://github.com/racedirector/iracing-data-api/issues/600).
+refresh receive the write error. For that session key, the same client blocks
+reuse of consumed refresh credentials and restoration of failed grants, even if
+the store exposes a failed write in memory. A distinct grant supplied by the store
+can still be restored. The guard retains SHA-256 fingerprints of the consumed
+credential and the failed grant's refresh token (or its access token for an
+access-only grant). Memory grows with distinct failed exchanges until the next
+successful write for that key or disposal of the client. Uncertain network or
+response-processing outcomes and durable recovery across clients or restarts are
+tracked in [#600](https://github.com/racedirector/iracing-data-api/issues/600).
 
 ## Durable single-document token storage
 
