@@ -2,11 +2,11 @@
 
 ## Properties
 
-| Name            | Type        | Description | Notes                  |
-| --------------- | ----------- | ----------- | ---------------------- |
-| **success**     | **boolean** |             | [default to undefined] |
-| **cust_id**     | **number**  |             | [default to undefined] |
-| **award_count** | **number**  |             | [default to undefined] |
+| Name            | Type        | Description | Notes                             |
+| --------------- | ----------- | ----------- | --------------------------------- |
+| **success**     | **boolean** |             | [default to undefined]            |
+| **cust_id**     | **number**  |             | [optional] [default to undefined] |
+| **award_count** | **number**  |             | [default to undefined]            |
 
 ## Example
 

@@ -13,6 +13,77 @@ behavior may invalidate a previous choice. Add a dated review rather than erasin
 history. Historical entries are not current upstream authority. Never record
 credentials, private identifiers, signed URLs, or raw response bodies.
 
+## DATA-005 — Awards metadata may omit customer identity (2026-12-13)
+
+- **Context:** base `f2d6da127890619fa8ba270dcb9734bfa268fffb`, branch
+  `main`, initially only unrelated untracked `.playwright-cli/` content.
+  Implementation commit: **pending**.
+- **Evidence:** authenticated official
+  <https://members-ng.iracing.com/data/doc> retrieved through `iracing-data docs`
+  at `2026-12-13T17:32:19Z`, pointers `/member/awards` and
+  `/member/award_instances`. Response details come from the existing generated
+  Fetch CLI, not a response definition in those docs. Both default-customer and
+  explicit-current-customer awards responses succeeded without `data.cust_id`;
+  both award-instance variants included numeric `cust_id` and `award_id`.
+  Private selectors came from member info and one bounded awards download.
+- **Mismatch (P1):** `MemberAwardsResponseSchema` required `data.cust_id`, rejecting
+  successful metadata and preventing the CLI's normal download path. This is a
+  current mismatch, not proof of a change introduced by the December release.
+- **Decision:** make awards `cust_id` optional while accepting its existing numeric
+  form; explicitly retain required numeric identity in
+  `MemberAwardInstancesResponseSchema`. Preserve count, discriminator, success
+  and download-reference validation. **Retain** both CLI commands: this is a
+  schema-only repair with no request or operation-ID changes.
+- **Owners:** `packages/api/schema/src/schema/responses.ts` and its tests;
+  CLI materialization regression in `apps/iracing-data-cli/test/member.test.cjs`.
+  The reviewed OpenAPI fingerprint changes only for awards customer requiredness.
+- **Public impact:** accepted responses widen; generated awards customer identity
+  becomes optional in Fetch/Axios and Rust. Consumers assuming it is always present
+  need a presence check. Rust's `MemberAwardsResponseData::new` also loses its
+  customer-ID argument; callers can assign `cust_id: Some(...)` separately.
+  This is a source-breaking correction for affected consumers.
+  Award-instance types remain unchanged. Schema
+  `0.1.0-alpha.1` and clients `0.2.0` retain their current versions; release
+  selection/versioning is deferred. Release schema before affected SDKs.
+- **Generation:** all commands succeeded:
+  `pnpm --filter '@iracing-data/api-schema-to-openapi...' build`,
+  `pnpm codegen:openapi:api`, `pnpm codegen:openapi:api:yaml`,
+  `pnpm codegen:client:api`. Derived changes are `openapi/iracing.{json,yaml}`,
+  awards data models in Fetch/Axios/Rust, and Axios/Rust model docs.
+  OAuth was not regenerated.
+- **Validation:** 48 schema tests, `pnpm verify:js`,
+  `pnpm verify:generated` and `pnpm verify:rust` passed.
+  `pnpm verify` stopped at formatting six pre-existing untracked
+  `.playwright-cli/` YAML files; those files were left untouched.
+  Final post-repair live rerun was **BLOCKED**; docs returned HTTP 401 at
+  `2026-12-13T17:59:25Z`. No automatic login or repeated credential retries.
+- **Limits/next review:** reauthenticate and rerun default/explicit-customer awards
+  and award-instance raw-schema cases plus default awards materialization.
+  Downloaded payload schemas, other customers and all-route coverage are outside
+  this repair. Verdict: **Unable to verify part of the contract** until the live
+  rerun succeeds; retain the fix supported by the fresh pre-repair observations.
+
+### DATA-005 live rerun — 2026-12-14
+
+- After operator credential refresh, fresh CLI docs preflight and all four
+  response-only cases passed by `2026-12-14T15:23:55Z`: `member awards` and
+  `member award-instances`, each with default and explicit current customer.
+  Raw results passed `MemberAwardsResponseSchema` /
+  `MemberAwardInstancesResponseSchema` and `data.success === true` before
+  normalization. IDs were resolved privately from `member info` and the normal
+  `member awards` download; no identifiers or signed URLs were retained.
+- Commands used the built CLI via
+  `node --env-file-if-exists=.env apps/iracing-data-cli/dist/index.js`,
+  explicit `--credentials .iracing-data/credentials.json`,
+  `docs`, `member info`, `member awards`, and the two awards leaves with
+  `--response-only`, optional `--cust-id` and discovered `--award-id`.
+  A bounded in-memory Node caller parsed each raw response with the built
+  canonical schemas; normal `member awards` materialization also succeeded.
+- **Retain DATA-005:** the scoped fix is live-verified; downloaded payload schemas
+  and all-route compatibility remain outside this repair. The overall
+  reconciliation remains **Unable to verify part of the contract**, not a claim
+  of full API compatibility. No release or publication was performed.
+
 ## DATA-003 — Downloaded catalog and asset payload schemas
 
 - **Decision:** add `*PayloadSchema` exports in

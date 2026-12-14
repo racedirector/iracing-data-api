@@ -63,7 +63,7 @@ export const MemberAwardsResponseSchema = z
     type: z.literal("member_awards"),
     data: z.object({
       success: z.boolean(),
-      cust_id: z.number(),
+      cust_id: z.number().optional(),
       award_count: z.int().nonnegative(),
     }),
     data_url: z.url(),
@@ -79,6 +79,7 @@ export const MemberAwardInstancesResponseSchema =
   MemberAwardsResponseSchema.extend({
     type: z.literal("member_award_instances"),
     data: MemberAwardsResponseSchema.shape.data.extend({
+      cust_id: z.number(),
       award_id: z.number(),
     }),
   }).meta({

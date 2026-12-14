@@ -49,7 +49,7 @@ for (const [operation, wire, flags, query] of [
                     : "member_award_instances",
                 data: {
                   success: true,
-                  cust_id: 123,
+                  ...(operation === "award-instances" ? { cust_id: 123 } : {}),
                   award_count: 1,
                   award_id: 88,
                 },
