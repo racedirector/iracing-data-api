@@ -80,3 +80,8 @@ pnpm test:service-client-boundary
 ```
 
 A passing fixture or policy test establishes repository behavior only. A current upstream compatibility claim requires current authoritative upstream retrieval during that audit run.
+
+Data API SDK generation wrappers suppress routine generator and formatter logs
+using the generator's `-Dlog.level=warn` JVM property and Prettier's
+`--log-level warn`. Warnings and errors remain visible; caller `JAVA_OPTS` are
+preserved. No additional logging wrapper or captured-log lifecycle is involved.
