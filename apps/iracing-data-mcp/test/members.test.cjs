@@ -333,8 +333,20 @@ test(
       });
       try {
         await client.connect(transport);
-        const names = (await client.listTools()).tools.map(({ name }) => name);
-        assert.equal(names.includes("get_members"), mode === "members");
+        const { tools } = await client.listTools();
+        const names = tools.map(({ name }) => name);
+        const members = tools.find(({ name }) => name === "get_members");
+        assert.equal(Boolean(members), mode === "members");
+        if (members) {
+          assert.equal(
+            members.description,
+            "Look up iRacing members by customer ID. Accepts 1–40 IDs and can include license data.",
+          );
+          assert.equal(
+            members.outputSchema.properties.results.description,
+            "Results retain input order and duplicate positions. An unconfirmed result means iRacing did not return that customer ID in this lookup. The ID may still be valid.",
+          );
+        }
         assert.ok(!names.includes("get_my_driver"));
         await assert.rejects(
           client.callTool({ name: "get_my_driver", arguments: {} }),

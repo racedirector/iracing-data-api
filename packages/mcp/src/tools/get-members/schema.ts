@@ -48,5 +48,9 @@ export const MembersOutput = z.strictObject({
       ]),
     )
     .min(1)
-    .max(maxMemberIds),
+    .max(maxMemberIds)
+    .meta({
+      description:
+        "Results retain input order and duplicate positions. An unconfirmed result means iRacing did not return that customer ID in this lookup. The ID may still be valid.",
+    }),
 });
