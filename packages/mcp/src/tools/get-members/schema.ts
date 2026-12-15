@@ -12,7 +12,7 @@ export const MembersInput = z.strictObject({
 });
 
 const LicenseFields = {
-  category_id: Id,
+  category_id: z.int(),
   category_name: z.string(),
   license_level: z.int(),
   safety_rating: z.number(),
