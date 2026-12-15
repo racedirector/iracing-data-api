@@ -78,10 +78,33 @@ Omitting the option (or setting it to zero) preserves the existing behavior:
 refresh only when the current clock is strictly past expiry.
 This policy applies to `restoreSessionForId()` and therefore
 `makeProtectedRequest()`, not direct `refresh()` calls or JWT validation.
-Early refresh uses the same opaque refresh credential, rotation, persistence,
-and same-instance single-flight behavior as expired-token refresh. It requires
-a stored refresh token even if the access token is still valid; it does not
-add cross-instance coordination or safe automatic retry after uncertain grants.
+Early refresh applies to renewable sessions. An access-only grant stays usable
+through its JWT expiry under the existing clock policy. Once expired, restoration
+fails with `MISSING_REFRESH_TOKEN` before contacting iRacing.
+
+Refresh tokens are opaque and single-use. The SDK persists the new grant before
+returning it to coalesced callers. Omitted refresh credentials, refresh lifetimes,
+and scopes stay absent from the new document. The SDK uses the access token's
+JWT expiry for restoration.
+
+If a refresh succeeds but storing the result fails, all callers sharing the
+refresh receive the same typed write failure. The SDK uses `OAuthRefreshError`
+codes for refresh requests, response processing, stored token checks, and
+generic session store failures. Token-document errors retain their existing
+type and code. Generic store and parser diagnostics are omitted from these
+errors because caught values can contain credentials.
+
+`restoreSessionForId()` and callers that use it, including
+`makeProtectedRequest()`, block reuse of consumed refresh credentials and
+restoration of failed grants for that session key, even if the store exposes a
+failed write in memory. A distinct grant supplied by the store can still be
+restored. Direct `refresh(token)` exchanges the caller-supplied token without
+consulting the per-session guard. The guard retains SHA-256 fingerprints of the consumed
+credential and the failed grant's refresh token (or its access token for an
+access-only grant). Memory grows with distinct failed exchanges until the next
+successful write for that key or disposal of the client. Uncertain network or
+response-processing outcomes and durable recovery across clients or restarts are
+tracked in [#600](https://github.com/racedirector/iracing-data-api/issues/600).
 
 ## Durable single-document token storage
 

@@ -5,7 +5,7 @@
  * message, description, code and cause. The dependency library code is distinct
  * from the provider OAuth error identifier, which can remain in the structured cause.
  * Consumers must inspect explicit discriminators/evidence, not message substrings,
- * when deciding lifecycle recovery. Network/parser errors can propagate separately.
+ * when deciding lifecycle recovery. Generic refresh boundary failures use fixed diagnostics.
  * Do not log/serialize raw errors: parameters, provider text and causes can be
  * sensitive. CLI/MCP own safe projections and application retry/quarantine policy.
  */
@@ -105,6 +105,16 @@ export class OAuthCallbackError extends Error {
   }
 }
 
+const refreshFailureMessages = {
+  REFRESH_REQUEST_FAILED: "OAuth refresh request failed.",
+  REFRESH_RESPONSE_INVALID: "OAuth refresh response could not be processed.",
+  SESSION_READ_FAILED: "OAuth session could not be read.",
+  SESSION_WRITE_FAILED: "OAuth refresh grant could not be saved.",
+  INVALID_STORED_ACCESS_TOKEN: "Stored OAuth access token is malformed.",
+  REFRESH_TOKEN_CONSUMED:
+    "Session refresh token was already consumed before persistence failed.",
+} as const;
+
 /**
  * Refresh failure that carries explicit provider/recovery evidence so callers never classify
  * refresh behavior from message text.
@@ -170,6 +180,40 @@ export class OAuthRefreshError extends Error {
         sessionId,
       },
     );
+  }
+
+  /**
+   * Describes an invalid grant received in a successful refresh response.
+   * @param {string} message - Fixed diagnostic without credential values.
+   * @returns {OAuthRefreshError} Identifies a response that violated refresh grant invariants.
+   */
+  static invalidGrantResponse(message: string) {
+    return new OAuthRefreshError(
+      message,
+      undefined,
+      "INVALID_REFRESH_GRANT_RESPONSE",
+    );
+  }
+
+  /**
+   * Describes a stored grant observed after its refresh write failed.
+   * @returns {OAuthRefreshError} Local persistence guard rejection.
+   */
+  static unpersistedGrant() {
+    return new OAuthRefreshError(
+      "Cannot restore an OAuth grant whose session write failed.",
+      undefined,
+      "UNPERSISTED_REFRESH_GRANT",
+    );
+  }
+
+  /**
+   * Classifies a refresh boundary failure using a fixed credential-free diagnostic.
+   * @param {keyof typeof refreshFailureMessages} code - Stage or local condition that failed.
+   * @returns {OAuthRefreshError} Stable classification for callers handling refresh failures.
+   */
+  static boundaryFailure(code: keyof typeof refreshFailureMessages) {
+    return new OAuthRefreshError(refreshFailureMessages[code], undefined, code);
   }
 
   private constructor(

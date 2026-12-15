@@ -104,25 +104,37 @@ test("a loaded document remains cached until the owner is recreated", async (t) 
   assert.equal(await restarted(), replacement.access_token);
 });
 
-test("provider propagates store failures unchanged without logging", async (t) => {
+test("provider propagates typed session read failures without logging", async (t) => {
   const { createTokenProvider } = await import("../dist/index.js");
+  const { OAuthRefreshError } = await import("@iracing-data/oauth-client");
   const expected = new Error("trusted store diagnostic");
   const writes = t.mock.method(process.stderr, "write", () => true);
+  const get = t.mock.fn(async () => {
+    throw expected;
+  });
   const token = createTokenProvider({
     clientId: "fixture-client",
     redirectUri: "http://127.0.0.1:8080/callback",
     scopes: [],
     sessionKey: "selected-owner",
     sessionStore: {
-      get: async (key) => {
-        assert.equal(key, "selected-owner");
-        throw expected;
-      },
+      get,
       set: async () => assert.fail("No persistence after read failure"),
       del: async () => assert.fail("No deletion after read failure"),
     },
   });
-  await assert.rejects(token(), (error) => error === expected);
+  await assert.rejects(
+    token(),
+    (error) =>
+      error instanceof OAuthRefreshError &&
+      error.code === "SESSION_READ_FAILED" &&
+      error.cause === undefined &&
+      !error.message.includes(expected.message),
+  );
+  assert.deepEqual(
+    get.mock.calls.map((call) => call.arguments),
+    [["selected-owner"]],
+  );
   assert.equal(writes.mock.callCount(), 0);
 });
 

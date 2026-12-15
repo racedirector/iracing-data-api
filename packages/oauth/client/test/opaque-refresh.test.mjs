@@ -55,7 +55,7 @@ afterEach(() => {
 
 beforeEach(() => mockFetch());
 
-test("restoration treats an opaque refresh credential as a grant input and preserves it when rotation is omitted", async () => {
+test("restoration exchanges an opaque refresh credential once and persists omissions", async () => {
   const backing = new InMemoryStore();
   const writeStarted = deferred();
   const allowWrite = deferred();
@@ -73,10 +73,10 @@ test("restoration treats an opaque refresh credential as a grant input and prese
   const stored = token({
     access_token: jwt(1),
     refresh_token: opaqueRefreshToken,
+    refresh_token_expires_in: 7200,
     scope: "iracing.auth",
   });
-  const issued = token({ scope: "iracing.auth" });
-  const expected = { ...stored, ...issued };
+  const issued = token();
   backing.set("session", stored);
 
   const requestStarted = deferred();
@@ -111,10 +111,211 @@ test("restoration treats an opaque refresh credential as a grant input and prese
   callers.push(restore());
   allowWrite.resolve();
   const results = await Promise.all(callers);
-  for (const session of results) assert.deepEqual(session, expected);
+  for (const session of results) assert.deepEqual(session, issued);
   assert.equal(writes, 1);
-  assert.deepEqual(backing.get("session"), expected);
-  assert.equal(expected.refresh_token, opaqueRefreshToken);
+  assert.deepEqual(backing.get("session"), issued);
+  assert.deepEqual(refreshTokens, [opaqueRefreshToken]);
+});
+
+test("rotation uses the new credential and preserves only returned scope and lifetimes", async (t) => {
+  const now = 2_000_000_000_000;
+  t.mock.method(Date, "now", () => now);
+  const { client, sessionStore } = setup(new InMemoryStore(), {
+    earlyRefreshWindowMs: 1500,
+  });
+  sessionStore.set(
+    "session",
+    token({
+      access_token: jwt(1),
+      refresh_token: opaqueRefreshToken,
+      refresh_token_expires_in: 7200,
+      scope: "iracing.auth iracing.profile",
+    }),
+  );
+  const rotated = token({
+    access_token: jwt(now / 1000 + 1),
+    expires_in: 1,
+    refresh_token: "replacement.opaque.token",
+    scope: "iracing.auth",
+  });
+  const final = token({
+    refresh_token: "final.opaque.token",
+    refresh_token_expires_in: 600,
+    expires_in: 1800,
+  });
+  const exchanges = [
+    [opaqueRefreshToken, rotated],
+    [rotated.refresh_token, final],
+  ];
+  mockFetch(async (_url, options) => {
+    const [expected, issued] = exchanges.shift();
+    assert.equal(
+      new URLSearchParams(options.body).get("refresh_token"),
+      expected,
+    );
+    return json(issued);
+  });
+
+  assert.deepEqual(await client.restoreSessionForId("session"), rotated);
+  assert.deepEqual(sessionStore.get("session"), rotated);
+  assert.deepEqual(await client.restoreSessionForId("session"), final);
+  assert.deepEqual(sessionStore.get("session"), final);
+  assert.equal(exchanges.length, 0);
+});
+
+test("a refreshed access-only grant authorizes requests through its actual expiry", async (t) => {
+  let now = 2_000_000_000_000;
+  t.mock.method(Date, "now", () => now);
+  const { client, sessionStore } = setup(new InMemoryStore(), {
+    earlyRefreshWindowMs: 1500,
+  });
+  sessionStore.set(
+    "session",
+    token({
+      access_token: jwt(1),
+      refresh_token: opaqueRefreshToken,
+    }),
+  );
+  const issued = token({ access_token: jwt(now / 1000 + 1), expires_in: 1 });
+  mockFetch(async (_url, options) => {
+    assert.equal(
+      new URLSearchParams(options.body).get("refresh_token"),
+      opaqueRefreshToken,
+    );
+    return json(issued);
+  });
+  assert.deepEqual(await client.restoreSessionForId("session"), issued);
+
+  let requests = 0;
+  mockFetch(async (url, options) => {
+    requests++;
+    assert.equal(String(url), "https://members-ng.iracing.com/data/example");
+    assert.equal(
+      new Headers(options.headers).get("authorization"),
+      `Bearer ${issued.access_token}`,
+    );
+    return json({ ok: true });
+  });
+  assert.deepEqual(
+    await (
+      await client.makeProtectedRequest("session", "GET", "/data/example")
+    ).json(),
+    { ok: true },
+  );
+  now += 1000;
+  assert.deepEqual(await client.restoreSessionForId("session"), issued);
+
+  now++;
+  await assert.rejects(
+    client.makeProtectedRequest("session", "GET", "/data/example"),
+    (error) =>
+      error instanceof OAuthRefreshError &&
+      error.code === "MISSING_REFRESH_TOKEN",
+  );
+  assert.equal(requests, 1);
+  assert.deepEqual(sessionStore.get("session"), issued);
+});
+
+for (const [label, overrides, rejectedEarlier] of [
+  ["a blank access token", { access_token: " " }],
+  ["a zero access lifetime", { expires_in: 0 }],
+  ["a lifetime without a token", { refresh_token_expires_in: 60 }],
+  ["an empty replacement", { refresh_token: "" }, true],
+  ["a whitespace-only replacement", { refresh_token: "  " }],
+  ["a null replacement", { refresh_token: null }, true],
+  ["a zero lifetime", { refresh_token: "new", refresh_token_expires_in: 0 }],
+  [
+    "a negative lifetime",
+    { refresh_token: "new", refresh_token_expires_in: -1 },
+  ],
+  [
+    "a nonfinite lifetime",
+    { refresh_token: "new", refresh_token_expires_in: Infinity },
+    true,
+  ],
+  [
+    "a string lifetime",
+    { refresh_token: "new", refresh_token_expires_in: "60" },
+    true,
+  ],
+  ["the consumed credential", { refresh_token: opaqueRefreshToken }],
+]) {
+  test(`refresh rejects ${label} without storing the response`, async () => {
+    const { client, sessionStore } = setup();
+    const stored = token({
+      access_token: jwt(1),
+      refresh_token: opaqueRefreshToken,
+    });
+    sessionStore.set("session", stored);
+    // JSON.stringify maps Infinity to null. Replace the fixture's value with a
+    // JSON number that overflows when the response is parsed.
+    const body = JSON.stringify(token(overrides)).replace(
+      '"refresh_token_expires_in":null',
+      '"refresh_token_expires_in":1e309',
+    );
+    let requests = 0;
+    mockFetch(async () => {
+      requests++;
+      return new Response(body, {
+        headers: { "content-type": "application/json" },
+      });
+    });
+
+    await assert.rejects(
+      client.restoreSessionForId("session"),
+      (error) =>
+        error instanceof Error &&
+        !error.message.includes(opaqueRefreshToken) &&
+        (rejectedEarlier
+          ? error instanceof OAuthRefreshError &&
+            error.code === "REFRESH_RESPONSE_INVALID"
+          : error instanceof OAuthRefreshError &&
+            error.code === "INVALID_REFRESH_GRANT_RESPONSE"),
+    );
+    assert.equal(requests, 1);
+    assert.deepEqual(sessionStore.get("session"), stored);
+  });
+}
+
+test("restoration waits for the write even if the store exposes its candidate early", async () => {
+  const backing = new InMemoryStore();
+  const writeStarted = deferred();
+  const allowWrite = deferred();
+  const candidateRead = deferred();
+  const issued = token();
+  const { client } = setup({
+    get(id) {
+      const session = backing.get(id);
+      if (session?.access_token === issued.access_token) {
+        candidateRead.resolve();
+      }
+      return session;
+    },
+    del: (id) => backing.del(id),
+    async set(id, session) {
+      backing.set(id, session);
+      writeStarted.resolve();
+      await allowWrite.promise;
+    },
+  });
+  backing.set(
+    "session",
+    token({ access_token: jwt(1), refresh_token: opaqueRefreshToken }),
+  );
+  mockFetch(async () => json(issued));
+
+  const first = client.restoreSessionForId("session");
+  await writeStarted.promise;
+  let completed = false;
+  const late = client.restoreSessionForId("session").then((session) => {
+    completed = true;
+    return session;
+  });
+  await candidateRead.promise;
+  await new Promise(setImmediate);
+  assert.equal(completed, false);
+  allowWrite.resolve();
+  assert.deepEqual(await Promise.all([first, late]), [issued, issued]);
 });
 
 test("issuer invalid_grant decides opaque refresh-token validity", async () => {
@@ -161,15 +362,100 @@ test("an expired session without a refresh credential still fails before network
   assert.deepEqual(sessionStore.get("session"), stored);
 });
 
-test("opaque refresh persistence failure rejects all callers and clears coordination for retry", async () => {
+for (const refreshToken of [undefined, "failed-candidate.opaque"]) {
+  test(`rejects a visible failed ${refreshToken ? "renewable" : "access-only"} grant on both restoration reads`, async (t) => {
+    let now = 2_000_000_000_000;
+    t.mock.method(Date, "now", () => now);
+    const old = token({
+      access_token: jwt(1),
+      refresh_token: opaqueRefreshToken,
+    });
+    const candidate = token({
+      access_token: jwt(now / 1000 + 1),
+      ...(refreshToken && { refresh_token: refreshToken }),
+    });
+    const failure = new Error("Fixture write failed after updating memory");
+    let visible = old;
+    let staleRead;
+    let failWrite = true;
+    const { client } = setup({
+      get() {
+        const value = staleRead ?? visible;
+        staleRead = undefined;
+        return structuredClone(value);
+      },
+      set(_id, session) {
+        visible = session;
+        if (failWrite) throw failure;
+      },
+      del() {},
+    });
+    let requests = 0;
+    const newer = { ...old, refresh_token: "independently-issued.opaque" };
+    const issued = token({ refresh_token: "confirmed.opaque" });
+    mockFetch(async (_url, options) => {
+      const credential = new URLSearchParams(options.body).get("refresh_token");
+      requests++;
+      assert.equal(
+        credential,
+        requests === 1 ? old.refresh_token : newer.refresh_token,
+      );
+      return json(requests === 1 ? candidate : issued);
+    });
+
+    await assert.rejects(client.restoreSessionForId("session"), {
+      code: "SESSION_WRITE_FAILED",
+    });
+    assert.deepEqual(visible, candidate);
+    await assert.rejects(
+      client.restoreSessionForId("session"),
+      (error) =>
+        error instanceof OAuthRefreshError &&
+        error.code === "UNPERSISTED_REFRESH_GRANT",
+    );
+
+    // The first read looks eligible for a refresh. The reread sees the failed
+    // candidate, which would otherwise be returned while its access is valid.
+    staleRead = newer;
+    await assert.rejects(
+      client.restoreSessionForId("session"),
+      (error) =>
+        error instanceof OAuthRefreshError &&
+        error.code === "UNPERSISTED_REFRESH_GRANT",
+    );
+    now += 1001;
+    staleRead = newer;
+    await assert.rejects(
+      client.restoreSessionForId("session"),
+      (error) =>
+        error instanceof OAuthRefreshError &&
+        error.code === "UNPERSISTED_REFRESH_GRANT",
+    );
+    assert.equal(requests, 1);
+
+    failWrite = false;
+    visible = newer;
+    assert.deepEqual(await client.restoreSessionForId("session"), issued);
+    assert.deepEqual(visible, issued);
+    assert.equal(requests, 2);
+  });
+}
+
+test("failed writes reject coalesced callers and retain each consumed session credential", async () => {
   const backing = new InMemoryStore();
   const failure = new Error("Fixture persistence failure");
+  const writeStarted = deferred();
+  const allowFailure = deferred();
   let failWrite = true;
   const { client } = setup({
     get: (id) => backing.get(id),
     del: (id) => backing.del(id),
-    set(id, session) {
-      if (failWrite) throw failure;
+    async set(id, session) {
+      if (id === "session" && failWrite) {
+        writeStarted.resolve();
+        await allowFailure.promise;
+        throw failure;
+      }
       backing.set(id, session);
     },
   });
@@ -178,30 +464,78 @@ test("opaque refresh persistence failure rejects all callers and clears coordina
     refresh_token: opaqueRefreshToken,
   });
   backing.set("session", stored);
-  let requests = 0;
-  mockFetch(async () => {
-    requests++;
-    return json(token({ refresh_token: "replacement.opaque.token" }));
+  backing.set(
+    "independent",
+    token({ access_token: jwt(1), refresh_token: "independent.opaque" }),
+  );
+  const independent = token({ refresh_token: "independent.rotated.opaque" });
+  const rotated = token({ refresh_token: "replacement.opaque.token.two" });
+  const newer = "independently.issued.opaque";
+  const newest = "another.independently.issued.opaque";
+  const exchanges = new Map([
+    [opaqueRefreshToken, token({ refresh_token: "replacement.opaque.token" })],
+    ["independent.opaque", independent],
+    [newer, token({ refresh_token: "second.failed.opaque" })],
+    [newest, rotated],
+  ]);
+  const requests = [];
+  mockFetch(async (_url, options) => {
+    const credential = new URLSearchParams(options.body).get("refresh_token");
+    requests.push(credential);
+    assert.ok(exchanges.has(credential), "unexpected or repeated credential");
+    const issued = exchanges.get(credential);
+    exchanges.delete(credential);
+    return json(issued);
   });
 
-  const results = await Promise.allSettled(
+  const results = Promise.allSettled(
     Array.from({ length: 4 }, () => client.restoreSessionForId("session")),
   );
-  assert.equal(requests, 1);
-  for (const result of results) {
+  await writeStarted.promise;
+  assert.deepEqual(
+    await client.restoreSessionForId("independent"),
+    independent,
+  );
+  assert.deepEqual(backing.get("session"), stored);
+  allowFailure.resolve();
+  const outcomes = await results;
+  for (const result of outcomes) {
     assert.equal(result.status, "rejected");
-    assert.equal(result.reason, failure);
+    assert.equal(result.reason, outcomes[0].reason);
+    assert.ok(result.reason instanceof OAuthRefreshError);
+    assert.equal(result.reason.code, "SESSION_WRITE_FAILED");
+    assert.equal(result.reason.cause, undefined);
   }
   assert.deepEqual(backing.get("session"), stored);
 
   failWrite = false;
-  const rotated = token({ refresh_token: "replacement.opaque.token.two" });
-  mockFetch(async () => {
-    requests++;
-    return json(rotated);
+  await assert.rejects(client.restoreSessionForId("session"), {
+    code: "REFRESH_TOKEN_CONSUMED",
   });
+  assert.deepEqual(requests, [opaqueRefreshToken, "independent.opaque"]);
+  failWrite = true;
+  backing.set("session", { ...stored, refresh_token: newer });
+  await assert.rejects(client.restoreSessionForId("session"), {
+    code: "SESSION_WRITE_FAILED",
+  });
+  for (const consumed of [opaqueRefreshToken, newer]) {
+    backing.set("session", { ...stored, refresh_token: consumed });
+    await assert.rejects(client.restoreSessionForId("session"), {
+      code: "REFRESH_TOKEN_CONSUMED",
+    });
+  }
+  assert.deepEqual(requests, [opaqueRefreshToken, "independent.opaque", newer]);
+
+  failWrite = false;
+  backing.set("session", { ...stored, refresh_token: newest });
   assert.deepEqual(await client.restoreSessionForId("session"), rotated);
-  assert.equal(requests, 2);
+  assert.deepEqual(backing.get("session"), rotated);
+  assert.deepEqual(requests, [
+    opaqueRefreshToken,
+    "independent.opaque",
+    newer,
+    newest,
+  ]);
 });
 
 test("JWT refresh-token convenience helper remains JWT-only", () => {
