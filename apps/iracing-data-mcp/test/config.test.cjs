@@ -81,6 +81,51 @@ test("local stdio executable omits self lookup and rejects calls before fetching
   assert.doesNotMatch(stderr, /Unexpected upstream fetch/);
 });
 
+test("local stdio requires a customer ID and forwards it to recent races", async (t) => {
+  const fixture = await localSession(t);
+  const { Client } = await import("@modelcontextprotocol/client");
+  const { StdioClientTransport } =
+    await import("@modelcontextprotocol/client/stdio");
+  const client = new Client({
+    name: "offline-recent-races-test",
+    version: "1",
+  });
+  const transport = new StdioClientTransport({
+    command: "pnpm",
+    args: ["exec", "iracing-data-mcp", "serve"],
+    cwd: path.resolve(__dirname, "../../.."),
+    env: {
+      ...fixture.env,
+      NODE_OPTIONS: `--import=${JSON.stringify(path.resolve(__dirname, "fixtures/recent-races-fetch.mjs"))}`,
+    },
+    stderr: "pipe",
+  });
+  let stderr = "";
+  transport.stderr.on("data", (chunk) => {
+    stderr += chunk.toString();
+  });
+
+  try {
+    await client.connect(transport);
+    const name = "get_recent_races";
+    const tool = (await client.listTools()).tools.find(
+      (entry) => entry.name === name,
+    );
+    assert.deepEqual(tool.inputSchema.required, ["cust_id"]);
+
+    const missing = await client.callTool({ name, arguments: {} });
+    assert.equal(missing.structuredContent.error.code, "INVALID_INPUT");
+    assert.doesNotMatch(stderr, /Recent races fixture fetch/);
+
+    const result = await client.callTool({ name, arguments: { cust_id: 42 } });
+    assert.equal(result.structuredContent.cust_id, 42);
+    assert.equal(result.structuredContent.races[0].subsession_id, 100);
+  } finally {
+    await client.close();
+  }
+  assert.equal((stderr.match(/Recent races fixture fetch/g) ?? []).length, 2);
+});
+
 test("explicit credential path overrides an invalid environment path", async (t) => {
   const fixture = await localSession(t);
   const { Client } = await import("@modelcontextprotocol/client");
@@ -151,7 +196,7 @@ test("dotenv CLI loads environment outside the MCP executable and respects inher
       if (inherited) {
         const result = await client.callTool({
           name: "get_recent_races",
-          arguments: {},
+          arguments: { cust_id: 42 },
         });
         assert.equal(result.isError, true);
         assert.equal(

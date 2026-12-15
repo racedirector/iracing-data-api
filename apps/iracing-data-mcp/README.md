@@ -11,6 +11,10 @@ Docker credential importer, or session registry.
 iRacing identity behind the host’s upstream session. Remove calls to this tool
 and remove `driverQueries` from custom runtime capability objects.
 
+**Breaking change:** Pass an explicit positive integer `cust_id` to
+`get_recent_races`, for example `{ "cust_id": 42 }`. Omission returns
+`INVALID_INPUT`.
+
 ## Local stdio (default)
 
 After publication, install the runtime with

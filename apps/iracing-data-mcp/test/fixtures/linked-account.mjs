@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { createFetchQueries } from "../../dist/index.js";
 
 // Changing this injected strategy changes both transport hosts. No local file
@@ -10,9 +11,11 @@ export function fixtureFetch(input, init) {
   const url = new URL(input);
   if (url.hostname === "members-ng.iracing.com") {
     const token = new Headers(init.headers).get("authorization");
+    const expected = token.includes("alternate:") ? 2 : 1;
+    assert.equal(url.searchParams.get("cust_id"), String(expected));
     return Promise.resolve(
       Response.json({
-        link: `https://cache.example.test/${token.includes("alternate:") ? 2 : 1}`,
+        link: `https://cache.example.test/${expected}`,
         expires: new Date(Date.now() + 60000).toISOString(),
       }),
     );

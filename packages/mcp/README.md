@@ -19,6 +19,10 @@ and remove `getDriverQueries` from custom tool service objects. The
 `DriverQueries` and `Driver` types and the `SelfInput` and `DriverProjection`
 schemas were specific to the removed tool.
 
+**Breaking change:** `get_recent_races` requires a positive integer `cust_id`.
+Pass the target customer ID with every call. Custom `RecentRaceQueries`
+implementations now receive a required `custId`.
+
 Tools register explicitly through the package-internal
 [`registerApplicationTool`](src/execution.ts) adapter onto the MCP SDK.
 Their input/output schemas, narrow service interfaces and domain operations

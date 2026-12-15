@@ -35,7 +35,7 @@ export async function handleGetRecentRaces(
     return { ok: false, error: { code: "DATA_RESOLUTION_FAILED" } };
   }
 
-  if (input.cust_id !== undefined && resolved.data.cust_id !== input.cust_id) {
+  if (resolved.data.cust_id !== input.cust_id) {
     return { ok: false, error: { code: "DATA_RESOLUTION_FAILED" } };
   }
 

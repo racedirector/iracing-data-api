@@ -65,7 +65,7 @@ test("caller-owned server exposes explicit tools and accepts neighboring registr
   }
   assert.equal(tools[1].annotations.title, "Get recent races");
   const properties = tools[1].inputSchema.properties;
-  assert.match(properties.cust_id.description, /authenticated driver/);
+  assert.deepEqual(tools[1].inputSchema.required, ["cust_id"]);
   assert.match(properties.limit.description, /Defaults to 10/);
   assert.equal(properties.limit.default, 10);
   assert.equal((await f.call("before")).content[0].text, "before");
@@ -172,11 +172,12 @@ test("input validation happens before resolving any dependencies", async (t) => 
     },
   });
   const cases = [
+    ["get_recent_races", {}],
     ["get_recent_races", { cust_id: "1" }],
     ["get_recent_races", { cust_id: -1 }],
-    ["get_recent_races", { limit: 11 }],
-    ["get_recent_races", { limit: 0 }],
-    ["get_recent_races", { access_token: "SECRET" }],
+    ["get_recent_races", { cust_id: 42, limit: 11 }],
+    ["get_recent_races", { cust_id: 42, limit: 0 }],
+    ["get_recent_races", { cust_id: 42, access_token: "SECRET" }],
     [
       "search_race_results",
       {
@@ -278,7 +279,8 @@ test("missing selectors fail before publishing any tools", async () => {
 test("short upstream windows are complete only relative to that window", async (t) => {
   const f = await fixture(t);
   assert.equal(
-    (await f.call("get_recent_races")).structuredContent.complete,
+    (await f.call("get_recent_races", { cust_id: 1 })).structuredContent
+      .complete,
     true,
   );
 });
@@ -340,7 +342,7 @@ test("cancellation during capability selection prevents domain queries", async (
             start_range_begin: "2026-11-01T00:00:00Z",
             start_range_end: "2026-11-02T00:00:00Z",
           }
-        : {},
+        : { cust_id: 1 },
       { mcpReq: { signal: control.signal } },
     );
     const rejected = assert.rejects(pending, {

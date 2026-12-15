@@ -78,6 +78,7 @@ test("one provider refreshes once and persists rotation before concurrent API us
   assert.equal(refreshes, 0);
   const query = () =>
     capabilities.recentRaceQueries.getRecent({
+      custId: 42,
       signal: new AbortController().signal,
     });
   await Promise.all([query(), query(), query()]);

@@ -83,17 +83,28 @@ test(
     const { createMcpServices } = await import("../dist/index.js");
     const { capabilities } = await import("./fixtures/capabilities.mjs");
     for (const [mode, name, args, code] of [
-      ["success", "get_recent_races", {}, undefined],
+      ["success", "get_recent_races", { cust_id: 7 }, undefined],
+      ["success", "get_recent_races", {}, "INVALID_INPUT"],
       [
         "success",
         "get_recent_races",
-        { token: "TOKEN_SECRET" },
+        { cust_id: 7, token: "TOKEN_SECRET" },
         "INVALID_INPUT",
       ],
       ["success", "get_recent_races", { cust_id: 9 }, "DATA_RESOLUTION_FAILED"],
-      ["invalid-output", "get_recent_races", {}, "DATA_RESOLUTION_FAILED"],
-      ["unexpected", "get_recent_races", {}, "INTERNAL_ERROR"],
-      ["authorization", "get_recent_races", {}, "AUTHORIZATION_REQUIRED"],
+      [
+        "invalid-output",
+        "get_recent_races",
+        { cust_id: 7 },
+        "DATA_RESOLUTION_FAILED",
+      ],
+      ["unexpected", "get_recent_races", { cust_id: 7 }, "INTERNAL_ERROR"],
+      [
+        "authorization",
+        "get_recent_races",
+        { cust_id: 7 },
+        "AUTHORIZATION_REQUIRED",
+      ],
     ]) {
       const client = new Client({ name: "parity-client", version: "1" });
       const transport = new StdioClientTransport({
@@ -124,17 +135,23 @@ test("concurrent HTTP operations retain request correlation", async () => {
   const { createMcpServices } = await import("../dist/index.js");
   const { capabilities } = await import("./fixtures/capabilities.mjs");
   const requests = [];
-  let actor = 0;
   const router = createMcpRouter({
     services: createMcpServices(async (context) => {
-      const id = ++actor;
       requests.push(context.request);
       await Promise.resolve();
-      return capabilities("success", id);
+      const queries = capabilities("success");
+      return {
+        ...queries,
+        recentRaceQueries: {
+          getRecent: async ({ custId }) => ({ cust_id: custId, races: [] }),
+        },
+      };
     }),
   });
   const results = await Promise.all(
-    Array.from({ length: 8 }, () => httpCall(router, "get_recent_races", {})),
+    Array.from({ length: 8 }, (_, index) =>
+      httpCall(router, "get_recent_races", { cust_id: index + 1 }),
+    ),
   );
   assert.deepEqual(
     results.map((result) => result.structuredContent.cust_id).sort(),
@@ -192,7 +209,7 @@ test(
         jsonrpc: "2.0",
         id: 1,
         method: "tools/call",
-        params: { name: "get_recent_races", arguments: {} },
+        params: { name: "get_recent_races", arguments: { cust_id: 7 } },
       }),
     );
     await entered.promise;

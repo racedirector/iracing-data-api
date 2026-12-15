@@ -22,7 +22,7 @@ const SourceWindow = z.object({
 });
 
 /**
- * Concrete Fetch adapter for the authenticated member's recent-race window.
+ * Concrete Fetch adapter for the requested member's recent-race window.
  * The caller chooses the client and OAuth configuration; nothing here is
  * constructed or imported by the MCP package itself.
  * @param {Configuration} configuration - Host-owned generated Fetch configuration with credentials and transport.
@@ -41,7 +41,7 @@ export function createRecentRaceQueries(
 
       try {
         const envelope = await stats.getStatsMemberRecentRaces(
-          custId === undefined ? {} : { cust_id: custId },
+          { cust_id: custId },
           { signal },
         );
 
@@ -70,7 +70,7 @@ export function createRecentRaceQueries(
         throw new ApplicationFailure("DATA_RESOLUTION_FAILED");
       }
 
-      if (custId !== undefined && window.data.cust_id !== custId) {
+      if (window.data.cust_id !== custId) {
         throw new ApplicationFailure("DATA_RESOLUTION_FAILED");
       }
 
