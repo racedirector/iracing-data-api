@@ -67,6 +67,28 @@ it("validates observed member-award metadata envelopes", () => {
     data: { ...awards.data, award_id: 88 },
   };
   assert.deepEqual(MemberAwardsResponseSchema.parse(awards), awards);
+  const withoutCustomer = {
+    ...awards,
+    data: { success: true, award_count: 1 },
+  };
+  assert.deepEqual(
+    MemberAwardsResponseSchema.parse(withoutCustomer),
+    withoutCustomer,
+  );
+  assert.equal(
+    MemberAwardsResponseSchema.safeParse({
+      ...awards,
+      data: { ...awards.data, cust_id: "123" },
+    }).success,
+    false,
+  );
+  assert.equal(
+    MemberAwardInstancesResponseSchema.safeParse({
+      ...instances,
+      data: { ...withoutCustomer.data, award_id: 88 },
+    }).success,
+    false,
+  );
   assert.deepEqual(
     MemberAwardInstancesResponseSchema.parse(instances),
     instances,

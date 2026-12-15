@@ -252,7 +252,7 @@ export type MemberAwardsResponseTypeEnum =
 
 export interface MemberAwardsResponseData {
   success: boolean;
-  cust_id: number;
+  cust_id?: number;
   award_count: number;
 }
 export interface PostAuthRequest {

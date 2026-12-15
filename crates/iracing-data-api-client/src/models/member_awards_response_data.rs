@@ -15,17 +15,17 @@ use serde::{Deserialize, Serialize};
 pub struct MemberAwardsResponseData {
     #[serde(rename = "success")]
     pub success: bool,
-    #[serde(rename = "cust_id")]
-    pub cust_id: f64,
+    #[serde(rename = "cust_id", skip_serializing_if = "Option::is_none")]
+    pub cust_id: Option<f64>,
     #[serde(rename = "award_count")]
     pub award_count: i32,
 }
 
 impl MemberAwardsResponseData {
-    pub fn new(success: bool, cust_id: f64, award_count: i32) -> MemberAwardsResponseData {
+    pub fn new(success: bool, award_count: i32) -> MemberAwardsResponseData {
         MemberAwardsResponseData {
             success,
-            cust_id,
+            cust_id: None,
             award_count,
         }
     }

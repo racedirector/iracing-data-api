@@ -30,7 +30,7 @@ export interface MemberAwardsResponseData {
    * @type {number}
    * @memberof MemberAwardsResponseData
    */
-  custId: number;
+  custId?: number;
   /**
    *
    * @type {number}
@@ -46,7 +46,6 @@ export function instanceOfMemberAwardsResponseData(
   value: object,
 ): value is MemberAwardsResponseData {
   if (!("success" in value) || value["success"] === undefined) return false;
-  if (!("custId" in value) || value["custId"] === undefined) return false;
   if (!("awardCount" in value) || value["awardCount"] === undefined)
     return false;
   return true;
@@ -67,7 +66,7 @@ export function MemberAwardsResponseDataFromJSONTyped(
   }
   return {
     success: json["success"],
-    custId: json["cust_id"],
+    custId: json["cust_id"] == null ? undefined : json["cust_id"],
     awardCount: json["award_count"],
   };
 }

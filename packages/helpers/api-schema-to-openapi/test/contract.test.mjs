@@ -183,6 +183,8 @@ test("the public document matches reviewed compatibility maintenance", () => {
   // 2026-11-15 UTC: DATA-002 makes the shared search chunk base URL nullable,
   // makes world-record chunk metadata nullable, and adds optional echoed
   // season_year/season_quarter. Only those schema changes were reviewed.
+  // 2026-12-13 UTC: DATA-005 only removes memberAwardsResponse.data.cust_id
+  // from required; award-instance requiredness and all other fields are unchanged.
   // Ignore object key order, but preserve array order and every contract field.
   // Intentional contract changes require reviewing the delta before updating this
   // fingerprint; never derive the expected value from the current generated file.
@@ -200,7 +202,7 @@ test("the public document matches reviewed compatibility maintenance", () => {
     createHash("sha256")
       .update(JSON.stringify(canonical(exportedDocument)))
       .digest("hex"),
-    "08068a1e952dcdc1fe0d35d63d20af0c9b6e501e19166706c6f5f04418cf45ed",
+    "f0dc302ab8616ee4e4e01a167849018035a471f0c83bc8116c1d5167597481b6",
     "Public OpenAPI differs from the reviewed contract; audit the full delta before updating the fingerprint",
   );
 });
