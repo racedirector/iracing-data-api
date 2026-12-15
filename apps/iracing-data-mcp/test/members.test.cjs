@@ -179,6 +179,17 @@ test("get_members projects licenses, preserves order and performs one credential
   assert.equal(linked.init.redirect, "error");
   assert.deepEqual([...new Headers(linked.init.headers)], []);
 
+  state.body = batch([]);
+  assert.deepEqual(
+    resultRows(await call({ cust_ids: [first, second, first] })),
+    [
+      { status: "unconfirmed", cust_id: first },
+      { status: "unconfirmed", cust_id: second },
+      { status: "unconfirmed", cust_id: first },
+    ],
+  );
+  assert.equal(requests.length, 4);
+
   for (const flag of [undefined, false, true]) {
     state.body = batch([row(first, flag === false ? [license] : undefined)]);
     const args =
@@ -244,6 +255,7 @@ test("get_members fails safely for malformed or contradictory rows and upstream 
     batch([{ cust_id: String(first) }], [first]),
     batch([row(second)], [first]),
     batch([row(first), row(first)], [first]),
+    batch([row(first, null)]),
     batch([row(first, [{ ...license, safety_rating: "3.21" }])]),
   ]) {
     state.body = body;
