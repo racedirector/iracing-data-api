@@ -5,8 +5,8 @@ Inherit [repository guidance](../../AGENTS.md) and read the
 before modifying tools. For host composition follow
 [reference host guidance](../../apps/iracing-data-mcp/AGENTS.md).
 
-This publishable workspace defines three required MCP tool contracts:
-`get_my_driver`, `get_recent_races`, and `search_race_results`.
+This publishable workspace defines two required MCP tool contracts:
+`get_recent_races` and `search_race_results`.
 The optional `find_reference` lookup is advertised only when a host supplies
 `getReferenceQueries`. The core also defines lazily resolved reference,
 document and asset resources. Listing resources and templates never acquires
@@ -14,7 +14,7 @@ credentials or fetches data. Completion can load data, including through
 `resolver.all()`, and reading collection resources can also load data.
 The core must remain independent of generated Fetch/Axios clients, API
 configuration, OAuth, and transport. Input/output schemas and service contracts
-are tool-local. All three capability selectors are required because all three
+are tool-local. Both capability selectors are required because both
 tools are advertised. The internal
 `registerApplicationTool` adapter owns input validation, final projection,
 safe MCP results and cancellation. Keep request-local capability selection

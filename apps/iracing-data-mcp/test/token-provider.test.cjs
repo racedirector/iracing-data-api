@@ -27,7 +27,7 @@ test("injected account-scoped token providers remain isolated and resolve on dem
     }
     return Response.json({
       cust_id: url.pathname === "/bob" ? 2 : 1,
-      display_name: url.pathname.slice(1),
+      races: [],
     });
   };
   const owners = new Map();
@@ -51,21 +51,21 @@ test("injected account-scoped token providers remain isolated and resolve on dem
     resolveCapabilities,
   );
   const [aliceQueries, bobQueries] = await Promise.all([
-    alice.getDriverQueries(context),
-    bob.getDriverQueries(context),
+    alice.getRecentRaceQueries(context),
+    bob.getRecentRaceQueries(context),
   ]);
   assert.deepEqual(calls, []);
-  assert.equal(await alice.getDriverQueries(context), aliceQueries);
-  assert.equal(await bob.getDriverQueries(context), bobQueries);
+  assert.equal(await alice.getRecentRaceQueries(context), aliceQueries);
+  assert.equal(await bob.getRecentRaceQueries(context), bobQueries);
   assert.notEqual(aliceQueries, bobQueries);
   const [a, b] = await Promise.all([
-    aliceQueries.getCurrent(context),
-    bobQueries.getCurrent(context),
+    aliceQueries.getRecent(context),
+    bobQueries.getRecent(context),
   ]);
   assert.equal(a.cust_id, 1);
   assert.equal(b.cust_id, 2);
   tokens.set("alice", "alice-second");
-  await aliceQueries.getCurrent(context);
+  await aliceQueries.getRecent(context);
   assert.deepEqual(calls, ["alice", "bob", "alice"]);
   assert.deepEqual(authorizations, [
     "Bearer alice-first",
@@ -112,7 +112,7 @@ test("switching an injected token strategy applies equally to stdio and HTTP", a
     try {
       await client.connect(transport);
       const stdio = await client.callTool({
-        name: "get_my_driver",
+        name: "get_recent_races",
         arguments: {},
       });
       const response = await router.request("http://localhost/mcp", {
@@ -126,7 +126,7 @@ test("switching an injected token strategy applies equally to stdio and HTTP", a
           jsonrpc: "2.0",
           id: 1,
           method: "tools/call",
-          params: { name: "get_my_driver", arguments: {} },
+          params: { name: "get_recent_races", arguments: {} },
         }),
       });
       assert.equal(response.status, 200);

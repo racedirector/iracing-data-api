@@ -2,17 +2,22 @@
 
 `@iracing-data/mcp` defines **what** an iRacing Data API MCP server provides
 and **which capabilities** it requires. It is listener-free,
-credential-free, client-agnostic and provides three required tools:
+credential-free, client-agnostic and provides two required tools:
 
-- `get_my_driver`: current driver identity through tool-local `DriverQueries`.
 - `get_recent_races`: a bounded recent-race window through `RecentRaceQueries`.
 - `search_race_results`: explicit series or hosted/league participation search
   through `RaceSearchQueries`, for any supplied driver/team or search criteria.
 
-An optional fourth tool, `find_reference`, resolves car, track, series and
+The optional tool `find_reference` resolves car, track, series and
 car-class names/IDs through injected `ReferenceQueries`. It is advertised only
-when `services.getReferenceQueries` is supplied; existing three-selector hosts
-remain valid. The default runtime supplies this reference capability.
+when `services.getReferenceQueries` is supplied. The default runtime supplies
+this reference capability.
+
+**Breaking change:** `get_my_driver` has been removed because it exposed the
+iRacing identity behind the host’s upstream session. Remove calls to this tool
+and remove `getDriverQueries` from custom tool service objects. The
+`DriverQueries` and `Driver` types and the `SelfInput` and `DriverProjection`
+schemas were specific to the removed tool.
 
 Tools register explicitly through the package-internal
 [`registerApplicationTool`](src/execution.ts) adapter onto the MCP SDK.
@@ -44,7 +49,6 @@ import { createIracingMcpServer } from "@iracing-data/mcp";
 const server = createIracingMcpServer({
   serverInfo: { name: "consumer", version: "1.0.0" },
   services: {
-    getDriverQueries: (context) => myDriverQueriesFor(context.authInfo),
     getRecentRaceQueries: (context) => myRecentRaceQueriesFor(context.authInfo),
     getRaceSearchQueries: (context) => myRaceSearchQueriesFor(context.authInfo),
   },
@@ -129,7 +133,6 @@ does not access the filesystem, instantiate generated clients, or acquire tokens
 The package never selects an HTTP implementation. Its tool-local
 interfaces are implemented in the consuming application. The reference
 host uses generated Fetch clients in its
-[driver adapter](../../apps/iracing-data-mcp/src/adapters/driver.ts),
 [recent-races adapter](../../apps/iracing-data-mcp/src/adapters/recent-races.ts),
 [search adapter](../../apps/iracing-data-mcp/src/adapters/race-search.ts),
 and [linked-response handler](../../apps/iracing-data-mcp/src/adapters/linked-response.ts).

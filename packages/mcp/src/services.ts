@@ -1,6 +1,5 @@
 import type { RequestContext } from "./diagnostics/errors.js";
 import type { ReferenceQueries } from "./tools/find-reference/service.js";
-import type { DriverQueries } from "./tools/get-my-driver/service.js";
 import type { RecentRaceQueries } from "./tools/get-recent-races/service.js";
 import type { RaceSearchQueries } from "./tools/search-race-results/service.js";
 import type { McpServer, AuthInfo } from "@modelcontextprotocol/server";
@@ -39,15 +38,6 @@ export interface IracingToolServices {
   getRaceSearchQueries(
     context: IracingToolContext,
   ): RaceSearchQueries | Promise<RaceSearchQueries>;
-
-  /**
-   * Selects the principal's driver queries for the current request.
-   * @param {IracingToolContext} context - Request-local cancellation and verified ingress identity.
-   * @returns {DriverQueries | Promise<DriverQueries>} Driver query implementation chosen for this request.
-   */
-  getDriverQueries(
-    context: IracingToolContext,
-  ): DriverQueries | Promise<DriverQueries>;
 
   /**
    * Selects the principal's recent-race queries for the current request.

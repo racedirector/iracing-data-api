@@ -14,9 +14,6 @@ async function fixture(t, { forbidCapability = false } = {}) {
   const calls = { capability: 0, search: 0 };
 
   const services = {
-    getDriverQueries: () => ({
-      getCurrent: async () => ({ cust_id: 1, display_name: "Fixture" }),
-    }),
     getRecentRaceQueries: () => ({
       getRecent: async () => ({ cust_id: 1, races: [] }),
     }),

@@ -6,11 +6,6 @@ test("factory creates independent listener-free servers and permits caller regis
   const { InMemoryTransport } = await import("@modelcontextprotocol/server");
   const { Client } = await import("@modelcontextprotocol/client");
   let selected = 0;
-  let value = {
-    cust_id: 42,
-    display_name: "Synthetic Driver",
-    secret: "SECRET",
-  };
   const services = {
     getRaceSearchQueries: () => ({
       search: async () => ({
@@ -25,16 +20,13 @@ test("factory creates independent listener-free servers and permits caller regis
         position_basis: "upstream",
       }),
     }),
-    getRecentRaceQueries: () => ({
-      getRecent: async () => ({ cust_id: 42, races: [] }),
-    }),
-    getDriverQueries(context) {
+    getRecentRaceQueries(context) {
       selected++;
       assert.ok(context.signal instanceof AbortSignal);
       return {
-        getCurrent: async ({ signal }) => {
+        getRecent: async ({ signal }) => {
           assert.ok(signal instanceof AbortSignal);
-          return value;
+          return { cust_id: 42, races: [] };
         },
       };
     },
@@ -71,37 +63,26 @@ test("factory creates independent listener-free servers and permits caller regis
   const tools = (await client.listTools()).tools;
   assert.deepEqual(
     tools.map((item) => item.name),
-    ["get_my_driver", "get_recent_races", "search_race_results", "extra"],
+    ["get_recent_races", "search_race_results", "extra"],
   );
   const rejected = await client.callTool({
-    name: "get_my_driver",
+    name: "get_recent_races",
     arguments: { access_token: "SECRET" },
   });
   assert.equal(rejected.structuredContent.error.code, "INVALID_INPUT");
   assert.equal(selected, 0);
 
   const result = await client.callTool({
-    name: "get_my_driver",
+    name: "get_recent_races",
     arguments: {},
   });
-  assert.deepEqual(result.structuredContent, {
-    cust_id: 42,
-    display_name: "Synthetic Driver",
-  });
+  assert.equal(result.structuredContent.cust_id, 42);
   assert.equal(
     result.content[0].text,
     JSON.stringify(result.structuredContent),
   );
   assert.equal(selected, 1);
-  assert.doesNotMatch(JSON.stringify(result), /SECRET|access_token/);
 
-  value = { cust_id: "SECRET", display_name: "Synthetic Driver" };
-  const invalid = await client.callTool({
-    name: "get_my_driver",
-    arguments: {},
-  });
-  assert.equal(invalid.structuredContent.error.code, "DATA_RESOLUTION_FAILED");
-  assert.doesNotMatch(JSON.stringify(invalid), /SECRET|stack|cause/);
   assert.equal(
     (await client.callTool({ name: "extra", arguments: {} })).content[0].text,
     "extra",

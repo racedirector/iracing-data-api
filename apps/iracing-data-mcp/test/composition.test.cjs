@@ -3,12 +3,6 @@ const test = require("node:test");
 
 function factories(calls) {
   return {
-    driverQueries: () => {
-      calls.push("driver");
-      return {
-        getCurrent: async () => ({ cust_id: 1, display_name: "Fixture" }),
-      };
-    },
     recentRaceQueries: () => {
       calls.push("recent");
       return { getRecent: async () => ({ cust_id: 1, races: [] }) };
@@ -28,22 +22,18 @@ test("query getters construct only the selected adapter, once per owner", async 
   const context = { signal: new AbortController().signal };
   assert.deepEqual(calls, []);
 
-  const drivers = await Promise.all(
-    Array.from({ length: 8 }, () => services.getDriverQueries(context)),
+  const recentAdapters = await Promise.all(
+    Array.from({ length: 8 }, () => services.getRecentRaceQueries(context)),
   );
-  assert.ok(drivers.every((driver) => driver === owner.driverQueries));
-  assert.deepEqual(calls, ["driver"]);
-
-  const recent = await services.getRecentRaceQueries(context);
-  assert.equal(recent, await services.getRecentRaceQueries(context));
-  assert.deepEqual(calls, ["driver", "recent"]);
+  const recent = owner.recentRaceQueries;
+  assert.ok(recentAdapters.every((adapter) => adapter === recent));
+  assert.deepEqual(calls, ["recent"]);
 
   const search = await services.getRaceSearchQueries(context);
   assert.equal(search, await services.getRaceSearchQueries(context));
-  assert.deepEqual(calls, ["driver", "recent", "search"]);
+  assert.deepEqual(calls, ["recent", "search"]);
 
   const other = new McpServices(factories(calls));
-  assert.notEqual(other.driverQueries, owner.driverQueries);
   assert.notEqual(other.recentRaceQueries, recent);
   assert.notEqual(other.raceSearchQueries, search);
 });
@@ -54,7 +44,6 @@ test("pre-cancelled selection never constructs an adapter", async () => {
   const services = createMcpServices(new McpServices(factories(calls)));
   const context = { signal: AbortSignal.abort() };
   for (const select of [
-    services.getDriverQueries,
     services.getRecentRaceQueries,
     services.getRaceSearchQueries,
   ]) {
@@ -66,17 +55,17 @@ test("pre-cancelled selection never constructs an adapter", async () => {
 test("failed construction does not publish a cached adapter", async () => {
   const { McpServices } = await import("../dist/index.js");
   let attempts = 0;
-  const expected = { getCurrent: async () => ({ cust_id: 1 }) };
+  const expected = { getRecent: async () => ({ cust_id: 1, races: [] }) };
   const owner = new McpServices({
     ...factories([]),
-    driverQueries: () => {
+    recentRaceQueries: () => {
       if (++attempts === 1) throw new Error("Construction failed");
       return expected;
     },
   });
-  assert.throws(() => owner.driverQueries, /Construction failed/);
-  assert.equal(owner.driverQueries, expected);
-  assert.equal(owner.driverQueries, expected);
+  assert.throws(() => owner.recentRaceQueries, /Construction failed/);
+  assert.equal(owner.recentRaceQueries, expected);
+  assert.equal(owner.recentRaceQueries, expected);
   assert.equal(attempts, 2);
 });
 
@@ -86,14 +75,16 @@ test("request-local resolvers are not cached across requests", async () => {
   const services = createMcpServices((context) => {
     selected.push(context);
     return {
-      driverQueries: { getCurrent: async () => ({ cust_id: selected.length }) },
+      recentRaceQueries: {
+        getRecent: async () => ({ cust_id: selected.length, races: [] }),
+      },
     };
   });
   const first = { signal: new AbortController().signal };
   const second = { signal: new AbortController().signal };
   assert.notEqual(
-    await services.getDriverQueries(first),
-    await services.getDriverQueries(second),
+    await services.getRecentRaceQueries(first),
+    await services.getRecentRaceQueries(second),
   );
   assert.deepEqual(selected, [first, second]);
 });
@@ -111,11 +102,11 @@ test("HTTP requests reuse owner adapters without constructing them for tools/lis
       { method: "tools/list" },
       {
         method: "tools/call",
-        params: { name: "get_my_driver", arguments: {} },
+        params: { name: "get_recent_races", arguments: {} },
       },
       {
         method: "tools/call",
-        params: { name: "get_my_driver", arguments: {} },
+        params: { name: "get_recent_races", arguments: {} },
       },
     ]) {
       const response = await handler.fetch(
@@ -132,7 +123,7 @@ test("HTTP requests reuse owner adapters without constructing them for tools/lis
       assert.doesNotMatch(await response.text(), /"isError":true/);
       assert.deepEqual(
         calls,
-        message.method === "tools/list" ? [] : ["driver"],
+        message.method === "tools/list" ? [] : ["recent"],
       );
     }
   } finally {

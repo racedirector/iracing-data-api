@@ -68,9 +68,6 @@ export type {
   RaceSearchOutput,
 } from "./tools/search-race-results/schema.js";
 export type { RaceSearchQueries } from "./tools/search-race-results/service.js";
-export { DriverProjection, SelfInput } from "./tools/get-my-driver/schema.js";
-export type { Driver } from "./tools/get-my-driver/schema.js";
-export type { DriverQueries } from "./tools/get-my-driver/service.js";
 export {
   RecentInput,
   RecentProjection,
