@@ -216,13 +216,13 @@ test("a refreshed access-only grant authorizes requests through its actual expir
   assert.deepEqual(sessionStore.get("session"), issued);
 });
 
-for (const [label, overrides] of [
+for (const [label, overrides, rejectedEarlier] of [
   ["a blank access token", { access_token: " " }],
   ["a zero access lifetime", { expires_in: 0 }],
   ["a lifetime without a token", { refresh_token_expires_in: 60 }],
-  ["an empty replacement", { refresh_token: "" }],
+  ["an empty replacement", { refresh_token: "" }, true],
   ["a whitespace-only replacement", { refresh_token: "  " }],
-  ["a null replacement", { refresh_token: null }],
+  ["a null replacement", { refresh_token: null }, true],
   ["a zero lifetime", { refresh_token: "new", refresh_token_expires_in: 0 }],
   [
     "a negative lifetime",
@@ -231,10 +231,12 @@ for (const [label, overrides] of [
   [
     "a nonfinite lifetime",
     { refresh_token: "new", refresh_token_expires_in: Infinity },
+    true,
   ],
   [
     "a string lifetime",
     { refresh_token: "new", refresh_token_expires_in: "60" },
+    true,
   ],
   ["the consumed credential", { refresh_token: opaqueRefreshToken }],
 ]) {
@@ -262,7 +264,12 @@ for (const [label, overrides] of [
     await assert.rejects(
       client.restoreSessionForId("session"),
       (error) =>
-        error instanceof Error && !error.message.includes(opaqueRefreshToken),
+        error instanceof Error &&
+        !error.message.includes(opaqueRefreshToken) &&
+        (rejectedEarlier
+          ? !(error instanceof OAuthRefreshError)
+          : error instanceof OAuthRefreshError &&
+            error.code === "INVALID_REFRESH_GRANT_RESPONSE"),
     );
     assert.equal(requests, 1);
     assert.deepEqual(sessionStore.get("session"), stored);
@@ -402,7 +409,9 @@ for (const refreshToken of [undefined, "failed-candidate.opaque"]) {
     assert.deepEqual(visible, candidate);
     await assert.rejects(
       client.restoreSessionForId("session"),
-      /session write failed/i,
+      (error) =>
+        error instanceof OAuthRefreshError &&
+        error.code === "UNPERSISTED_REFRESH_GRANT",
     );
 
     // The first read looks eligible for a refresh. The reread sees the failed
@@ -410,13 +419,17 @@ for (const refreshToken of [undefined, "failed-candidate.opaque"]) {
     staleRead = newer;
     await assert.rejects(
       client.restoreSessionForId("session"),
-      /session write failed/i,
+      (error) =>
+        error instanceof OAuthRefreshError &&
+        error.code === "UNPERSISTED_REFRESH_GRANT",
     );
     now += 1001;
     staleRead = newer;
     await assert.rejects(
       client.restoreSessionForId("session"),
-      /session write failed/i,
+      (error) =>
+        error instanceof OAuthRefreshError &&
+        error.code === "UNPERSISTED_REFRESH_GRANT",
     );
     assert.equal(requests, 1);
 

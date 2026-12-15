@@ -426,7 +426,7 @@ export class OAuthClient {
    * @param {string} token - Stored refresh credential exchanged for a new access grant.
    * @returns {Promise<OAuthTokenResponse>} The complete grant response, including any rotated refresh credential.
    *
-   * @throws {OAuthRefreshError} If the OAuth server returns a structured refresh error body.
+   * @throws {OAuthRefreshError} If the OAuth server rejects the refresh or returns an invalid grant.
    * @throws {Error} If the refresh token request fails or the response body cannot be processed.
    */
   async refresh(token: string) {
@@ -451,21 +451,27 @@ export class OAuthClient {
       const lifetime = refreshed.refresh_token_expires_in;
 
       if (!refreshed.access_token.trim() || refreshed.expires_in <= 0) {
-        throw new Error("Invalid access token or lifetime.");
+        throw OAuthRefreshError.invalidGrantResponse(
+          "Invalid access token or lifetime.",
+        );
       }
 
       if (
         replacement !== undefined &&
         (!replacement.trim() || replacement === token)
       ) {
-        throw new Error("Invalid replacement refresh token.");
+        throw OAuthRefreshError.invalidGrantResponse(
+          "Invalid replacement refresh token.",
+        );
       }
 
       if (
         lifetime !== undefined &&
         (replacement === undefined || lifetime <= 0)
       ) {
-        throw new Error("Invalid refresh token lifetime.");
+        throw OAuthRefreshError.invalidGrantResponse(
+          "Invalid refresh token lifetime.",
+        );
       }
 
       return refreshed;
@@ -566,9 +572,7 @@ export class OAuthClient {
     const failures = this.failedRefreshWrites.get(sessionId);
 
     if (failures?.candidates.has(grantFingerprint(session))) {
-      throw new Error(
-        "Cannot restore an OAuth grant whose session write failed.",
-      );
+      throw OAuthRefreshError.unpersistedGrant();
     }
   }
 
@@ -578,8 +582,8 @@ export class OAuthClient {
    * @param {string} sessionId - The session identifier to refresh.
    * @returns {Promise<OAuthTokenResponse>} The complete persisted session.
    * @throws {OAuthRefreshError} If the session does not exist, is missing a refresh token,
-   *   or the authorization server rejects the refresh grant.
-   * @throws {Error} If the credential was already consumed, grant validation fails, or persistence fails.
+   *   the grant is invalid or failed persistence, or the server rejects the refresh.
+   * @throws {Error} If the credential was already consumed, protocol processing fails, or persistence fails.
    */
   private async refreshSessionForSessionId(sessionId: string) {
     const session = await this.getSession(sessionId);
@@ -654,8 +658,8 @@ export class OAuthClient {
    *
    * @param {string} sessionId - The session identifier to load.
    * @returns {Promise<OAuthTokenResponse | undefined>} The stored session, or `undefined` when no session exists.
-   * @throws {OAuthRefreshError} If a stored session must be refreshed and the refresh fails.
-   * @throws {Error} If the stored access token is malformed or its grant failed to persist.
+   * @throws {OAuthRefreshError} If the stored grant failed persistence or a required refresh is rejected.
+   * @throws {Error} If the stored access token is malformed.
    */
   async restoreSessionForId(
     sessionId: string,

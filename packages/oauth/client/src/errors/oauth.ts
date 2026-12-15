@@ -172,6 +172,31 @@ export class OAuthRefreshError extends Error {
     );
   }
 
+  /**
+   * Describes an invalid grant received in a successful refresh response.
+   * @param {string} message - Fixed diagnostic without credential values.
+   * @returns {OAuthRefreshError} Identifies a response that violated refresh grant invariants.
+   */
+  static invalidGrantResponse(message: string) {
+    return new OAuthRefreshError(
+      message,
+      undefined,
+      "INVALID_REFRESH_GRANT_RESPONSE",
+    );
+  }
+
+  /**
+   * Describes a stored grant observed after its refresh write failed.
+   * @returns {OAuthRefreshError} Local persistence guard rejection.
+   */
+  static unpersistedGrant() {
+    return new OAuthRefreshError(
+      "Cannot restore an OAuth grant whose session write failed.",
+      undefined,
+      "UNPERSISTED_REFRESH_GRANT",
+    );
+  }
+
   private constructor(
     message = "Could not refresh session",
     public readonly description?: string,
