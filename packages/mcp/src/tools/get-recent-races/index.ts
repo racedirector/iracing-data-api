@@ -18,7 +18,7 @@ export function registerGetRecentRaces(
   registerApplicationTool(server, services, {
     name: "get_recent_races",
     description:
-      "Return at most ten entries from the upstream recent-race window, in upstream order. Not exhaustive history. Positions retain upstream indexing; requires iracing.auth.",
+      "Get up to 10 recent race results for one iRacing customer ID. Use search_race_results for older or filtered results.",
     inputSchema: RecentInput,
     outputSchema: RecentOutputSchema,
     annotations: {
