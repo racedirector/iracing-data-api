@@ -104,8 +104,9 @@ test("a loaded document remains cached until the owner is recreated", async (t) 
   assert.equal(await restarted(), replacement.access_token);
 });
 
-test("provider propagates store failures unchanged without logging", async (t) => {
+test("provider propagates typed session read failures without logging", async (t) => {
   const { createTokenProvider } = await import("../dist/index.js");
+  const { OAuthRefreshError } = await import("@iracing-data/oauth-client");
   const expected = new Error("trusted store diagnostic");
   const writes = t.mock.method(process.stderr, "write", () => true);
   const token = createTokenProvider({
@@ -122,7 +123,13 @@ test("provider propagates store failures unchanged without logging", async (t) =
       del: async () => assert.fail("No deletion after read failure"),
     },
   });
-  await assert.rejects(token(), (error) => error === expected);
+  await assert.rejects(
+    token(),
+    (error) =>
+      error instanceof OAuthRefreshError &&
+      error.code === "SESSION_READ_FAILED" &&
+      error.cause === undefined,
+  );
   assert.equal(writes.mock.callCount(), 0);
 });
 

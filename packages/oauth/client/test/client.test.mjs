@@ -602,19 +602,27 @@ for (const failure of ["oauth", "transport", "malformed", "persistence"]) {
     for (const result of results) {
       assert.equal(result.status, "rejected");
       assert.equal(result.reason, results[0].reason);
+      assert.ok(result.reason instanceof OAuthRefreshError);
       if (failure === "oauth") {
-        assert.ok(result.reason instanceof OAuthRefreshError);
         assert.equal(result.reason.description, "Fixture denial");
+      } else {
+        assert.equal(
+          result.reason.code,
+          {
+            transport: "REFRESH_REQUEST_FAILED",
+            malformed: "REFRESH_RESPONSE_INVALID",
+            persistence: "SESSION_WRITE_FAILED",
+          }[failure],
+        );
+        assert.equal(result.reason.cause, undefined);
       }
-      if (failure === "persistence") assert.equal(result.reason, storeFailure);
     }
     assert.deepEqual(backing.get("session"), old);
     failWrite = false;
     if (failure === "persistence") {
-      await assert.rejects(
-        client.restoreSessionForId("session"),
-        /already consumed/,
-      );
+      await assert.rejects(client.restoreSessionForId("session"), {
+        code: "REFRESH_TOKEN_CONSUMED",
+      });
       assert.equal(requests, 1);
     }
 
@@ -679,7 +687,12 @@ test("malformed stored access_token fails before network and allows corrected se
       refresh_token: jwt(future()),
     }),
   );
-  await assert.rejects(client.restoreSessionForId("session"));
+  await assert.rejects(
+    client.restoreSessionForId("session"),
+    (error) =>
+      error instanceof OAuthRefreshError &&
+      error.code === "INVALID_STORED_ACCESS_TOKEN",
+  );
   const valid = token();
   sessionStore.set("session", valid);
   assert.deepEqual(await client.restoreSessionForId("session"), valid);

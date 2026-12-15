@@ -88,7 +88,12 @@ and scopes stay absent from the new document. The SDK uses the access token's
 JWT expiry for restoration.
 
 If a refresh succeeds but storing the result fails, all callers sharing the
-refresh receive the write error. For that session key, the same client blocks
+refresh receive the same typed write failure. The SDK uses `OAuthRefreshError`
+codes for refresh requests, response processing, stored token checks, and
+generic session store failures. Token-document errors retain their existing
+type and code. Generic store and parser diagnostics are omitted from these
+errors because caught values can contain credentials. For that session key,
+the same client blocks
 reuse of consumed refresh credentials and restoration of failed grants, even if
 the store exposes a failed write in memory. A distinct grant supplied by the store
 can still be restored. The guard retains SHA-256 fingerprints of the consumed

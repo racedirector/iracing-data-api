@@ -267,7 +267,8 @@ for (const [label, overrides, rejectedEarlier] of [
         error instanceof Error &&
         !error.message.includes(opaqueRefreshToken) &&
         (rejectedEarlier
-          ? !(error instanceof OAuthRefreshError)
+          ? error instanceof OAuthRefreshError &&
+            error.code === "REFRESH_RESPONSE_INVALID"
           : error instanceof OAuthRefreshError &&
             error.code === "INVALID_REFRESH_GRANT_RESPONSE"),
     );
@@ -402,10 +403,9 @@ for (const refreshToken of [undefined, "failed-candidate.opaque"]) {
       return json(requests === 1 ? candidate : issued);
     });
 
-    await assert.rejects(
-      client.restoreSessionForId("session"),
-      (error) => error === failure,
-    );
+    await assert.rejects(client.restoreSessionForId("session"), {
+      code: "SESSION_WRITE_FAILED",
+    });
     assert.deepEqual(visible, candidate);
     await assert.rejects(
       client.restoreSessionForId("session"),
@@ -498,30 +498,31 @@ test("failed writes reject coalesced callers and retain each consumed session cr
   );
   assert.deepEqual(backing.get("session"), stored);
   allowFailure.resolve();
-  for (const result of await results) {
+  const outcomes = await results;
+  for (const result of outcomes) {
     assert.equal(result.status, "rejected");
-    assert.equal(result.reason, failure);
+    assert.equal(result.reason, outcomes[0].reason);
+    assert.ok(result.reason instanceof OAuthRefreshError);
+    assert.equal(result.reason.code, "SESSION_WRITE_FAILED");
+    assert.equal(result.reason.cause, undefined);
   }
   assert.deepEqual(backing.get("session"), stored);
 
   failWrite = false;
   await assert.rejects(client.restoreSessionForId("session"), {
-    message:
-      "Session refresh token was already consumed before persistence failed.",
+    code: "REFRESH_TOKEN_CONSUMED",
   });
   assert.deepEqual(requests, [opaqueRefreshToken, "independent.opaque"]);
   failWrite = true;
   backing.set("session", { ...stored, refresh_token: newer });
-  await assert.rejects(
-    client.restoreSessionForId("session"),
-    (error) => error === failure,
-  );
+  await assert.rejects(client.restoreSessionForId("session"), {
+    code: "SESSION_WRITE_FAILED",
+  });
   for (const consumed of [opaqueRefreshToken, newer]) {
     backing.set("session", { ...stored, refresh_token: consumed });
-    await assert.rejects(
-      client.restoreSessionForId("session"),
-      /already consumed/,
-    );
+    await assert.rejects(client.restoreSessionForId("session"), {
+      code: "REFRESH_TOKEN_CONSUMED",
+    });
   }
   assert.deepEqual(requests, [opaqueRefreshToken, "independent.opaque", newer]);
 
