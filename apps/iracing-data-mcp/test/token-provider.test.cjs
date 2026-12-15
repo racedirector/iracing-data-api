@@ -59,13 +59,13 @@ test("injected account-scoped token providers remain isolated and resolve on dem
   assert.equal(await bob.getRecentRaceQueries(context), bobQueries);
   assert.notEqual(aliceQueries, bobQueries);
   const [a, b] = await Promise.all([
-    aliceQueries.getRecent(context),
-    bobQueries.getRecent(context),
+    aliceQueries.getRecent({ ...context, custId: 1 }),
+    bobQueries.getRecent({ ...context, custId: 2 }),
   ]);
   assert.equal(a.cust_id, 1);
   assert.equal(b.cust_id, 2);
   tokens.set("alice", "alice-second");
-  await aliceQueries.getRecent(context);
+  await aliceQueries.getRecent({ ...context, custId: 1 });
   assert.deepEqual(calls, ["alice", "bob", "alice"]);
   assert.deepEqual(authorizations, [
     "Bearer alice-first",
@@ -113,7 +113,7 @@ test("switching an injected token strategy applies equally to stdio and HTTP", a
       await client.connect(transport);
       const stdio = await client.callTool({
         name: "get_recent_races",
-        arguments: {},
+        arguments: { cust_id: expected },
       });
       const response = await router.request("http://localhost/mcp", {
         method: "POST",
@@ -126,7 +126,10 @@ test("switching an injected token strategy applies equally to stdio and HTTP", a
           jsonrpc: "2.0",
           id: 1,
           method: "tools/call",
-          params: { name: "get_recent_races", arguments: {} },
+          params: {
+            name: "get_recent_races",
+            arguments: { cust_id: expected },
+          },
         }),
       });
       assert.equal(response.status, 200);

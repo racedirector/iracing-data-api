@@ -24,9 +24,9 @@ test("factory creates independent listener-free servers and permits caller regis
       selected++;
       assert.ok(context.signal instanceof AbortSignal);
       return {
-        getRecent: async ({ signal }) => {
+        getRecent: async ({ custId, signal }) => {
           assert.ok(signal instanceof AbortSignal);
-          return { cust_id: 42, races: [] };
+          return { cust_id: custId, races: [] };
         },
       };
     },
@@ -67,14 +67,14 @@ test("factory creates independent listener-free servers and permits caller regis
   );
   const rejected = await client.callTool({
     name: "get_recent_races",
-    arguments: { access_token: "SECRET" },
+    arguments: { cust_id: 42, access_token: "SECRET" },
   });
   assert.equal(rejected.structuredContent.error.code, "INVALID_INPUT");
   assert.equal(selected, 0);
 
   const result = await client.callTool({
     name: "get_recent_races",
-    arguments: {},
+    arguments: { cust_id: 42 },
   });
   assert.equal(result.structuredContent.cust_id, 42);
   assert.equal(

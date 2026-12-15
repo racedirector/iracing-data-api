@@ -102,11 +102,11 @@ test("HTTP requests reuse owner adapters without constructing them for tools/lis
       { method: "tools/list" },
       {
         method: "tools/call",
-        params: { name: "get_recent_races", arguments: {} },
+        params: { name: "get_recent_races", arguments: { cust_id: 1 } },
       },
       {
         method: "tools/call",
-        params: { name: "get_recent_races", arguments: {} },
+        params: { name: "get_recent_races", arguments: { cust_id: 1 } },
       },
     ]) {
       const response = await handler.fetch(

@@ -7,10 +7,10 @@ import {
   optionalText,
 } from "../primitives.js";
 
-/** Optional customer ID; requests never accept tokens or arbitrary properties. */
+/** Explicit customer ID; requests never accept tokens or arbitrary properties. */
 export const RecentInput = z.strictObject({
-  cust_id: Id.optional().meta({
-    description: "Customer ID to query. Omit to use the authenticated driver.",
+  cust_id: Id.meta({
+    description: "Customer ID to query.",
   }),
   limit: z.int().min(1).max(10).default(10).meta({
     description:
