@@ -19,7 +19,7 @@ export function registerFindReference(
   registerApplicationTool(server, services, {
     name: "find_reference",
     description:
-      "Find cars, tracks, series or car classes by name, keyword or exact numeric ID. Returns matching IDs and names with links to available metadata and media listings. Read the linked media listings to find image files.",
+      "Find cars, tracks, series or car classes by name, keyword or exact numeric ID. Returns matching IDs and names with links to available metadata and media listings. Read those listings for logo, image and other asset links.",
     inputSchema: FindReferenceInput,
     outputSchema: FindReferenceOutput,
     annotations: {
