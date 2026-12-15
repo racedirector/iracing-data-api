@@ -92,11 +92,14 @@ refresh receive the same typed write failure. The SDK uses `OAuthRefreshError`
 codes for refresh requests, response processing, stored token checks, and
 generic session store failures. Token-document errors retain their existing
 type and code. Generic store and parser diagnostics are omitted from these
-errors because caught values can contain credentials. For that session key,
-the same client blocks
-reuse of consumed refresh credentials and restoration of failed grants, even if
-the store exposes a failed write in memory. A distinct grant supplied by the store
-can still be restored. The guard retains SHA-256 fingerprints of the consumed
+errors because caught values can contain credentials.
+
+`restoreSessionForId()` and callers that use it, including
+`makeProtectedRequest()`, block reuse of consumed refresh credentials and
+restoration of failed grants for that session key, even if the store exposes a
+failed write in memory. A distinct grant supplied by the store can still be
+restored. Direct `refresh(token)` exchanges the caller-supplied token without
+consulting the per-session guard. The guard retains SHA-256 fingerprints of the consumed
 credential and the failed grant's refresh token (or its access token for an
 access-only grant). Memory grows with distinct failed exchanges until the next
 successful write for that key or disposal of the client. Uncertain network or
