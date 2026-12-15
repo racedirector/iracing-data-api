@@ -4,8 +4,7 @@ Inherit [repository guidance](../../AGENTS.md), consult the
 [MCP package guidance](../../packages/mcp/AGENTS.md), and read the
 [add-MCP-tool skill](../../.agents/skills/add-mcp-tool/SKILL.md).
 
-This runtime hosts three required tools (`get_my_driver`, `get_recent_races`,
-`search_race_results`), an optional `find_reference` tool, and injected
+This runtime hosts two required tools (`get_recent_races`, `search_race_results`), an optional `find_reference` tool, and injected
 catalog/document/asset resource readers. Resource registration and discovery
 must remain lazy; the host owns cache population and refresh.
 Keep runtime transport concerns limited to an embeddable Hono router, optional

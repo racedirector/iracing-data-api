@@ -20,7 +20,7 @@ export function fixtureFetch(input, init) {
   return Promise.resolve(
     Response.json({
       cust_id: Number(url.pathname.slice(1)),
-      display_name: "Linked driver",
+      races: [],
     }),
   );
 }

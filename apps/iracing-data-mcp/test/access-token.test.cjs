@@ -67,17 +67,17 @@ test("one provider refreshes once and persists rotation before concurrent API us
       );
       assert.deepEqual(JSON.parse(await fs.readFile(file, "utf8")), issued);
       return Response.json({
-        link: "https://cache.example.test/member",
+        link: "https://cache.example.test/recent",
         expires: new Date(Date.now() + 60000).toISOString(),
       });
     }
-    return Response.json({ cust_id: 42, display_name: "Fixture Driver" });
+    return Response.json({ cust_id: 42, races: [] });
   });
   const accessToken = await provider(file);
   const capabilities = createFetchQueries(accessToken);
   assert.equal(refreshes, 0);
   const query = () =>
-    capabilities.driverQueries.getCurrent({
+    capabilities.recentRaceQueries.getRecent({
       signal: new AbortController().signal,
     });
   await Promise.all([query(), query(), query()]);

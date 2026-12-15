@@ -3,9 +3,6 @@ const test = require("node:test");
 const { z } = require("zod");
 
 const services = {
-  getDriverQueries: () => ({
-    getCurrent: async () => ({ cust_id: 1, display_name: "Fixture" }),
-  }),
   getRecentRaceQueries: () => ({
     getRecent: async () => ({ cust_id: 1, races: [] }),
   }),

@@ -20,7 +20,6 @@ async function connect(t, options) {
   const server = createIracingMcpServer({
     serverInfo: { name: "reference-documents-test", version: "1" },
     services: {
-      getDriverQueries: unexpected,
       getRecentRaceQueries: unexpected,
       getRaceSearchQueries: unexpected,
     },

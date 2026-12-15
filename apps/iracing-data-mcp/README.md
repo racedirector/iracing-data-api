@@ -1,11 +1,15 @@
 # iRacing Data MCP runtime
 
-Four read-only tools in the default serve command: `get_my_driver`,
-`get_recent_races`, `search_race_results`, and `find_reference`. The
+Three read-only tools in the default serve command: `get_recent_races`,
+`search_race_results`, and `find_reference`. The
 `@iracing-data/mcp` package owns the listener-free MCP server and contracts.
 This app supplies an optional Hono adapter, an optional Node listener, and a
 local stdio executable. It does not implement an OAuth server, JWT verifier,
 Docker credential importer, or session registry.
+
+**Breaking change:** `get_my_driver` has been removed because it exposed the
+iRacing identity behind the host’s upstream session. Remove calls to this tool
+and remove `driverQueries` from custom runtime capability objects.
 
 ## Local stdio (default)
 
@@ -156,11 +160,11 @@ index, then read an advertised image URI. A BMW car's `logo`, `sponsor_logo` or
 `group_image` is not necessarily the BMW manufacturer's mark. If the intended
 car/branding variant is ambiguous, present candidates or ask for clarification.
 
-Embedding hosts opt into this fourth tool through `getReferenceQueries`.
+Embedding hosts opt into this optional tool through `getReferenceQueries`.
 `createMcpServices(source, createCatalogReferenceQueries(catalogs, assetCatalogs))`
 provides one host/credential-owner-bound reference selector; hosts needing
 request-local selection can supply `getReferenceQueries(context)` directly.
-Hosts without this optional selector retain the three required tools.
+Hosts without this optional selector retain the two required tools.
 Additional host server instructions are preserved by the core factory.
 
 ## Static catalog resources
@@ -350,10 +354,10 @@ the combined 64 KiB MCP response budget, the call fails with
 `RESPONSE_LIMIT_EXCEEDED`; narrow the query rather than expecting truncation.
 This tool does not classify special events or fetch detailed laps/results.
 
-Custom HTTP hosts must supply `raceSearchQueries` alongside driver and
-recent-race capabilities. The factory requires all three selectors before
+Custom HTTP hosts must supply `raceSearchQueries` alongside
+`recentRaceQueries`. The factory requires both selectors before
 registering tools; an incorrectly configured actor resolver fails closed with
-`CONFIGURATION_ERROR`. The built-in Fetch adapter supplies all three.
+`CONFIGURATION_ERROR`. The built-in Fetch adapter supplies both.
 Historical chunk retrieval uses an independent, unsigned HTTPS fetch rather
 than inheriting the credentialed API client's transport.
 
@@ -504,8 +508,7 @@ still invokes the injected token provider for current credentials and receives
 its own cancellation signal. The host retains the OAuth lifecycle/refresh owner
 across requests. Lazy getters do not provide cross-process refresh locking.
 
-For custom adapters, construct `new McpServices({ driverQueries: () => ...,
-recentRaceQueries: () => ..., raceSearchQueries: () => ... })`.
+For custom adapters, construct `new McpServices({ recentRaceQueries: () => ..., raceSearchQueries: () => ... })`.
 `createMcpServices` also accepts a request-local capability resolver; its results
 are deliberately not cached across requests or identities.
 

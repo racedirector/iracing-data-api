@@ -11,9 +11,6 @@ test("factory registers injected assets lazily without host or transport depende
   const server = createIracingMcpServer({
     serverInfo: { name: "asset-factory-test", version: "1" },
     services: {
-      getDriverQueries() {
-        throw new Error("No tool selection expected");
-      },
       getRecentRaceQueries() {
         throw new Error("No tool selection expected");
       },
@@ -95,9 +92,6 @@ test("asset resolver failures are sanitized and reads can retry, including encod
   const server = createIracingMcpServer({
     serverInfo: { name: "asset-errors", version: "1" },
     services: {
-      getDriverQueries() {
-        throw new Error("Unexpected tool");
-      },
       getRecentRaceQueries() {
         throw new Error("Unexpected tool");
       },

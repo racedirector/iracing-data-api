@@ -12,9 +12,6 @@ async function fixture(t, services = {}) {
     content: [{ type: "text", text: "before" }],
   }));
   api.registerIracingTools(server, {
-    getDriverQueries: () => ({
-      getCurrent: async () => ({ cust_id: 1, display_name: "Fixture" }),
-    }),
     getRecentRaceQueries: () => ({
       getRecent: async () => ({ cust_id: 1, races: [] }),
     }),
@@ -58,23 +55,16 @@ test("caller-owned server exposes explicit tools and accepts neighboring registr
   const tools = (await f.client.listTools()).tools;
   assert.deepEqual(
     tools.map((tool) => tool.name),
-    [
-      "before",
-      "get_my_driver",
-      "get_recent_races",
-      "search_race_results",
-      "after",
-    ],
+    ["before", "get_recent_races", "search_race_results", "after"],
   );
-  for (const tool of tools.slice(1, 4)) {
+  for (const tool of tools.slice(1, 3)) {
     assert.equal(tool.inputSchema.type, "object");
     assert.equal(tool.inputSchema.additionalProperties, false);
     assert.equal(tool.annotations.readOnlyHint, true);
     assert.ok(tool.annotations.title.length > 0);
   }
-  assert.equal(tools[1].annotations.title, "Get my driver");
-  assert.equal(tools[2].annotations.title, "Get recent races");
-  const properties = tools[2].inputSchema.properties;
+  assert.equal(tools[1].annotations.title, "Get recent races");
+  const properties = tools[1].inputSchema.properties;
   assert.match(properties.cust_id.description, /authenticated driver/);
   assert.match(properties.limit.description, /Defaults to 10/);
   assert.equal(properties.limit.default, 10);
@@ -172,10 +162,6 @@ test("historical search selects per request, forwards criteria and projects outp
 test("input validation happens before resolving any dependencies", async (t) => {
   let selected = 0;
   const f = await fixture(t, {
-    getDriverQueries: () => {
-      selected++;
-      return {};
-    },
     getRecentRaceQueries: () => {
       selected++;
       return {};
@@ -186,8 +172,6 @@ test("input validation happens before resolving any dependencies", async (t) => 
     },
   });
   const cases = [
-    ["get_my_driver", { token: "SECRET" }],
-    ["get_my_driver", { cust_id: 1 }],
     ["get_recent_races", { cust_id: "1" }],
     ["get_recent_races", { cust_id: -1 }],
     ["get_recent_races", { limit: 11 }],
@@ -226,24 +210,9 @@ test("input validation happens before resolving any dependencies", async (t) => 
   assert.equal(selected, 0);
 });
 
-test("custom driver and recent-race implementations are selected per request", async (t) => {
+test("custom recent-race implementation is selected per request", async (t) => {
   const calls = [];
   const f = await fixture(t, {
-    getDriverQueries: (context) => {
-      assert.ok(context.signal instanceof AbortSignal);
-      calls.push("driver-selected");
-      return {
-        getCurrent: async ({ signal }) => {
-          assert.ok(signal instanceof AbortSignal);
-          calls.push("driver-called");
-          return {
-            cust_id: 42,
-            display_name: "Fixture Driver",
-            secret: "SECRET",
-          };
-        },
-      };
-    },
     getRecentRaceQueries: (context) => {
       assert.ok(context.signal instanceof AbortSignal);
       calls.push("recent-selected");
@@ -268,40 +237,26 @@ test("custom driver and recent-race implementations are selected per request", a
       };
     },
   });
-  const driver = await f.call("get_my_driver");
-  assert.deepEqual(driver.structuredContent, {
-    cust_id: 42,
-    display_name: "Fixture Driver",
-  });
   const recent = await f.call("get_recent_races", { cust_id: 42, limit: 1 });
   assert.equal(recent.structuredContent.races.length, 1);
   assert.equal(recent.structuredContent.races[0].subsession_id, 100);
   assert.equal(recent.structuredContent.returned_count, 1);
   assert.equal(recent.structuredContent.complete, false);
   assert.equal(recent.structuredContent.position_basis, "upstream");
-  assert.deepEqual(calls, [
-    "driver-selected",
-    "driver-called",
-    "recent-selected",
-    "recent-called",
-  ]);
-  for (const result of [driver, recent]) {
-    assert.equal(
-      result.content[0].text,
-      JSON.stringify(result.structuredContent),
-    );
-    assert.doesNotMatch(JSON.stringify(result), /SECRET|private/);
-  }
+  assert.deepEqual(calls, ["recent-selected", "recent-called"]);
+  assert.equal(
+    recent.content[0].text,
+    JSON.stringify(recent.structuredContent),
+  );
+  assert.doesNotMatch(JSON.stringify(recent), /SECRET|private/);
 });
 
 test("missing selectors fail before publishing any tools", async () => {
   const { registerIracingTools } = await import("../dist/index.js");
   for (const services of [
     {},
-    { getDriverQueries() {} },
     { getRecentRaceQueries() {} },
     { getRaceSearchQueries() {} },
-    { getDriverQueries() {}, getRecentRaceQueries() {} },
   ]) {
     let registered = 0;
     assert.throws(
@@ -330,17 +285,10 @@ test("short upstream windows are complete only relative to that window", async (
 
 test("mismatched identity and malformed results are sanitized", async (t) => {
   const invalid = await fixture(t, {
-    getDriverQueries: () => ({
-      getCurrent: async () => ({ cust_id: "SECRET", display_name: "Name" }),
-    }),
     getRecentRaceQueries: () => ({
       getRecent: async () => ({ cust_id: 1, races: [] }),
     }),
   });
-  assert.equal(
-    (await invalid.call("get_my_driver")).structuredContent.error.code,
-    "DATA_RESOLUTION_FAILED",
-  );
   assert.equal(
     (await invalid.call("get_recent_races", { cust_id: 2 })).structuredContent
       .error.code,
@@ -348,38 +296,15 @@ test("mismatched identity and malformed results are sanitized", async (t) => {
   );
 });
 
-test("the 64 KiB result cap rejects oversized injected data", async (t) => {
-  const f = await fixture(t, {
-    getDriverQueries: () => ({
-      getCurrent: async () => ({
-        cust_id: 1,
-        display_name: "x".repeat(40000),
-      }),
-    }),
-  });
-  assert.equal(
-    (await f.call("get_my_driver")).structuredContent.error.code,
-    "RESPONSE_LIMIT_EXCEEDED",
-  );
-});
-
 test("cancellation during capability selection prevents domain queries", async () => {
   const { registerIracingTools } = await import("../dist/index.js");
-  for (const name of [
-    "get_my_driver",
-    "get_recent_races",
-    "search_race_results",
-  ]) {
+  for (const name of ["get_recent_races", "search_race_results"]) {
     const selected = Promise.withResolvers();
     const release = Promise.withResolvers();
     const control = new AbortController();
     const callbacks = new Map();
     let queried = 0;
     const queries = {
-      getCurrent: async () => {
-        queried++;
-        return { cust_id: 1, display_name: "Fixture" };
-      },
       getRecent: async () => {
         queried++;
         return { cust_id: 1, races: [] };
@@ -403,7 +328,6 @@ test("cancellation during capability selection prevents domain queries", async (
         },
       },
       {
-        getDriverQueries: select,
         getRecentRaceQueries: select,
         getRaceSearchQueries: select,
       },

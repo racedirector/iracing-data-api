@@ -13,7 +13,6 @@ async function connect(t, options = {}) {
     serverInfo: { name: "find-reference-test", version: "1" },
     ...options,
     services: {
-      getDriverQueries: unexpected,
       getRecentRaceQueries: unexpected,
       getRaceSearchQueries: unexpected,
       ...options.services,
@@ -120,7 +119,6 @@ test("find_reference is opt-in; invalid selectors fail before registration", asy
       registerIracingTools(
         { registerTool: unexpected },
         {
-          getDriverQueries: unexpected,
           getRecentRaceQueries: unexpected,
           getRaceSearchQueries: unexpected,
           getReferenceQueries: "invalid",

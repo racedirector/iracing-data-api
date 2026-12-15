@@ -74,7 +74,6 @@ test("the core factory advertises resources without loading host data", async (t
   const server = createIracingMcpServer({
     serverInfo: { name: "resources-test", version: "1" },
     services: {
-      getDriverQueries: unexpectedSelection,
       getRecentRaceQueries: unexpectedSelection,
       getRaceSearchQueries: unexpectedSelection,
     },
@@ -91,7 +90,7 @@ test("the core factory advertises resources without loading host data", async (t
   });
   assert.ok(client.getServerCapabilities().resources);
   assert.ok(client.getServerCapabilities().completions);
-  assert.equal((await client.listTools()).tools.length, 3);
+  assert.equal((await client.listTools()).tools.length, 2);
   assert.deepEqual(
     (await client.listResources()).resources
       .filter((entry) => entry.mimeType !== "application/schema+json")

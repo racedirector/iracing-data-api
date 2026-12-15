@@ -1,6 +1,5 @@
 import { Configuration } from "@iracing-data/api-client-fetch";
 import { McpServices } from "../composition.js";
-import { createDriverQueries } from "./driver.js";
 import { createRaceSearchQueries } from "./race-search.js";
 import { createRecentRaceQueries } from "./recent-races.js";
 import type { McpCapabilities } from "../composition.js";
@@ -23,7 +22,6 @@ export function createFetchQueries(
 
   return new McpServices({
     raceSearchQueries: () => createRaceSearchQueries(getConfiguration()),
-    driverQueries: () => createDriverQueries(getConfiguration()),
     recentRaceQueries: () => createRecentRaceQueries(getConfiguration()),
   });
 }

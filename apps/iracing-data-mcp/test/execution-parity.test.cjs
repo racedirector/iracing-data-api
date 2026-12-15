@@ -83,13 +83,17 @@ test(
     const { createMcpServices } = await import("../dist/index.js");
     const { capabilities } = await import("./fixtures/capabilities.mjs");
     for (const [mode, name, args, code] of [
-      ["success", "get_my_driver", {}, undefined],
       ["success", "get_recent_races", {}, undefined],
-      ["success", "get_my_driver", { token: "TOKEN_SECRET" }, "INVALID_INPUT"],
+      [
+        "success",
+        "get_recent_races",
+        { token: "TOKEN_SECRET" },
+        "INVALID_INPUT",
+      ],
       ["success", "get_recent_races", { cust_id: 9 }, "DATA_RESOLUTION_FAILED"],
-      ["invalid-output", "get_my_driver", {}, "DATA_RESOLUTION_FAILED"],
-      ["unexpected", "get_my_driver", {}, "INTERNAL_ERROR"],
-      ["authorization", "get_my_driver", {}, "AUTHORIZATION_REQUIRED"],
+      ["invalid-output", "get_recent_races", {}, "DATA_RESOLUTION_FAILED"],
+      ["unexpected", "get_recent_races", {}, "INTERNAL_ERROR"],
+      ["authorization", "get_recent_races", {}, "AUTHORIZATION_REQUIRED"],
     ]) {
       const client = new Client({ name: "parity-client", version: "1" });
       const transport = new StdioClientTransport({
@@ -130,7 +134,7 @@ test("concurrent HTTP operations retain request correlation", async () => {
     }),
   });
   const results = await Promise.all(
-    Array.from({ length: 8 }, () => httpCall(router, "get_my_driver", {})),
+    Array.from({ length: 8 }, () => httpCall(router, "get_recent_races", {})),
   );
   assert.deepEqual(
     results.map((result) => result.structuredContent.cust_id).sort(),
@@ -155,18 +159,15 @@ test(
       port: 0,
       shutdownTimeoutMs: 100,
       services: createMcpServices(() => ({
-        driverQueries: {
-          getCurrent: async ({ signal }) => {
+        recentRaceQueries: {
+          getRecent: async ({ signal }) => {
             signal.addEventListener("abort", () => aborted.resolve(), {
               once: true,
             });
             entered.resolve();
             await release.promise;
-            return { cust_id: 7, display_name: "Fixture" };
+            return { cust_id: 7, races: [] };
           },
-        },
-        recentRaceQueries: {
-          getRecent: async () => ({ cust_id: 7, races: [] }),
         },
       })),
     });
@@ -191,7 +192,7 @@ test(
         jsonrpc: "2.0",
         id: 1,
         method: "tools/call",
-        params: { name: "get_my_driver", arguments: {} },
+        params: { name: "get_recent_races", arguments: {} },
       }),
     );
     await entered.promise;

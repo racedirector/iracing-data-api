@@ -13,7 +13,7 @@ function requestBody() {
       jsonrpc: "2.0",
       id: 1,
       method: "tools/call",
-      params: { name: "get_my_driver", arguments: {} },
+      params: { name: "get_recent_races", arguments: {} },
     }),
   };
 }

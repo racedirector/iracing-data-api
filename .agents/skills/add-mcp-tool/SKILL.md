@@ -12,12 +12,9 @@ Use the current source and its `AGENTS.md` instructions as authority.
 
 ## Existing examples
 
-`get_my_driver` is the smallest example. Its
-[handler](../../../packages/mcp/src/tools/get-my-driver/index.ts)
-registers one explicit tool through the internal execution adapter.
 `search_race_results` demonstrates explicit search scope, upstream chunk bounds,
 and signed-link isolation. `get_recent_races` demonstrates bounded input,
-customer-identity validation, and output projection in its
+customer-identity validation, output projection, and explicit registration in its
 [handler](../../../packages/mcp/src/tools/get-recent-races/index.ts).
 
 Each tool owns `schema.ts` and `service.ts` beside `index.ts`.
@@ -70,7 +67,7 @@ justified use case.
 ## Tests and verification
 
 Update [MCP contract tests](../../../packages/mcp/test/boundaries.test.cjs),
-[Fetch tests](../../../apps/iracing-data-mcp/test/adapters.test.cjs),
+[Fetch tests](../../../apps/iracing-data-mcp/test/race-search.test.cjs),
 and [Hono tests](../../../apps/iracing-data-mcp/test/http.test.cjs)
 when their respective contracts change.
 

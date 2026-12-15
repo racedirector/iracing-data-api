@@ -34,12 +34,11 @@ test("local stdio capabilities are constructed lazily without network calls", as
   const queries = createFetchQueries(async () => {
     assert.fail("No token lookup while constructing query adapters");
   });
-  assert.equal(typeof queries.driverQueries.getCurrent, "function");
   assert.equal(typeof queries.recentRaceQueries.getRecent, "function");
   assert.equal(typeof queries.raceSearchQueries.search, "function");
 });
 
-test("local stdio executable initializes and advertises all tools", async (t) => {
+test("local stdio executable omits self lookup and rejects calls before fetching", async (t) => {
   const fixture = await localSession(t);
   const { Client } = await import("@modelcontextprotocol/client");
   const { StdioClientTransport } =
@@ -49,7 +48,15 @@ test("local stdio executable initializes and advertises all tools", async (t) =>
     command: "pnpm",
     args: ["exec", "iracing-data-mcp", "serve"],
     cwd: path.resolve(__dirname, "../../.."),
-    env: fixture.env,
+    env: {
+      ...fixture.env,
+      NODE_OPTIONS: `--import=${JSON.stringify(path.resolve(__dirname, "fixtures/reject-fetch.mjs"))}`,
+    },
+    stderr: "pipe",
+  });
+  let stderr = "";
+  transport.stderr.on("data", (chunk) => {
+    stderr += chunk.toString();
   });
 
   try {
@@ -57,16 +64,21 @@ test("local stdio executable initializes and advertises all tools", async (t) =>
     assert.deepEqual(
       (await client.listTools()).tools.map((tool) => tool.name),
       [
-        "get_my_driver",
         "get_recent_races",
         "search_race_results",
         "find_reference",
         "refresh_static_cache",
       ],
     );
+    await assert.rejects(
+      client.callTool({ name: "get_my_driver", arguments: {} }),
+      { code: -32602, message: /Tool get_my_driver not found/ },
+    );
   } finally {
     await client.close();
   }
+  assert.match(stderr, /Offline fetch fixture active/);
+  assert.doesNotMatch(stderr, /Unexpected upstream fetch/);
 });
 
 test("explicit credential path overrides an invalid environment path", async (t) => {
@@ -91,7 +103,7 @@ test("explicit credential path overrides an invalid environment path", async (t)
 
   try {
     await client.connect(transport);
-    assert.equal((await client.listTools()).tools.length, 5);
+    assert.equal((await client.listTools()).tools.length, 4);
   } finally {
     await client.close();
   }
@@ -135,10 +147,10 @@ test("dotenv CLI loads environment outside the MCP executable and respects inher
     });
     try {
       await client.connect(transport);
-      assert.equal((await client.listTools()).tools.length, 5);
+      assert.equal((await client.listTools()).tools.length, 4);
       if (inherited) {
         const result = await client.callTool({
-          name: "get_my_driver",
+          name: "get_recent_races",
           arguments: {},
         });
         assert.equal(result.isError, true);
@@ -271,7 +283,6 @@ test("invalid actor search capabilities fail closed with a safe configuration er
   const services = composeMcpServices(
     { id: "alice", provider: "test" },
     () => ({
-      driverQueries: { getCurrent: async () => ({ cust_id: 1 }) },
       recentRaceQueries: { getRecent: async () => ({ cust_id: 1, races: [] }) },
     }),
   );
