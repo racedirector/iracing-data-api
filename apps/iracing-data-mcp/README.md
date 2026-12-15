@@ -544,3 +544,22 @@ pnpm verify
 
 See [architecture](architecture.md), [agent guidance](AGENTS.md), and
 [the tool-authoring skill](../../.agents/skills/add-mcp-tool/SKILL.md).
+
+### Optional member batches for embedding hosts
+
+A host can construct `createMemberQueries(configuration)` with its own
+generated Fetch configuration and supply a request-local `getMemberQueries`
+selector alongside the required MCP services. The host owns account selection
+and authorization. The adapter uses one generated member request and the
+existing signed-link fetch. The reference runtime leaves this tool disabled.
+
+Run a synthetic stdio lookup from the repository root:
+
+```sh
+pnpm --filter '@iracing-data/iracing-data-mcp...' build
+node --test --test-name-pattern='stdio synthetic get_members demo' \
+  apps/iracing-data-mcp/test/members.test.cjs
+```
+
+The demo sends `{"cust_ids":[91000001,91000003,91000001]}` and checks that
+positions one and three are confirmed while position two is unconfirmed.

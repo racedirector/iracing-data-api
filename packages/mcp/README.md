@@ -13,6 +13,14 @@ car-class names/IDs through injected `ReferenceQueries`. It is advertised only
 when `services.getReferenceQueries` is supplied. The default runtime supplies
 this reference capability.
 
+The optional read-only `get_members` tool is advertised when the host supplies
+`getMemberQueries`. It accepts 1–40 positive safe-integer `cust_ids` and an
+optional `include_licenses` flag. One provider batch returns one result per
+input position, preserving order and duplicates. `unconfirmed` means the
+batch provided no member row for the ID. A `confirmed` result may include the
+provider's license categories, levels, safety ratings and iRating when
+requested and supplied. The combined 64 KiB response limit applies.
+
 **Breaking change:** `get_my_driver` has been removed because it exposed the
 iRacing identity behind the host’s upstream session. Remove calls to this tool
 and remove `getDriverQueries` from custom tool service objects. The

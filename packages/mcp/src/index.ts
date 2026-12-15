@@ -57,6 +57,8 @@ export {
   SeriesCatalog,
   createReferenceResource,
 } from "./resources/definitions.js";
+export { MembersInput, MembersOutput } from "./tools/get-members/schema.js";
+export type { MemberQueries } from "./tools/get-members/service.js";
 export { registerIracingTools } from "./register.js";
 export {
   SearchInput,

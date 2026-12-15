@@ -1,4 +1,5 @@
 import { registerFindReference } from "./tools/find-reference/index.js";
+import { registerGetMembers } from "./tools/get-members/index.js";
 import { registerGetRecentRaces } from "./tools/get-recent-races/index.js";
 import { registerSearchRaceResults } from "./tools/search-race-results/index.js";
 import type { IracingToolRegistry, IracingToolServices } from "./services.js";
@@ -16,6 +17,8 @@ export function registerIracingTools(
   if (
     typeof services.getRecentRaceQueries !== "function" ||
     typeof services.getRaceSearchQueries !== "function" ||
+    (services.getMemberQueries !== undefined &&
+      typeof services.getMemberQueries !== "function") ||
     (services.getReferenceQueries !== undefined &&
       typeof services.getReferenceQueries !== "function")
   ) {
@@ -24,6 +27,10 @@ export function registerIracingTools(
 
   registerGetRecentRaces(server, services);
   registerSearchRaceResults(server, services);
+  if (services.getMemberQueries) {
+    registerGetMembers(server, services);
+  }
+
   if (services.getReferenceQueries) {
     registerFindReference(server, services);
   }

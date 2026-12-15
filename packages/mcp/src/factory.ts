@@ -20,7 +20,7 @@ export interface IracingMcpServerOptions {
   /** Optional MCP SDK capabilities and instructions. */
   readonly serverOptions?: ConstructorParameters<typeof McpServer>[1];
 
-  /** Caller-owned selectors for three required tools and optional reference lookup. */
+  /** Caller-owned selectors for required tools and optional lookups. */
   readonly services: IracingToolServices;
 
   /** Optional reference catalogs with host-owned data access. */
@@ -45,7 +45,7 @@ export interface IracingMcpServerOptions {
  * @param {readonly ReferenceCatalog[]} root0.catalogs - Host-owned reference catalogs.
  * @param {readonly ReferenceDocument[]} root0.documents - Host-owned small reference datasets.
  * @param {IracingMcpServerOptions["assets"]} root0.assets - Host-owned asset data access.
- * @returns {McpServer} New, unconnected server with required tools and optional reference lookup.
+ * @returns {McpServer} New, unconnected server with required tools and selected optional lookups.
  */
 export function createIracingMcpServer({
   serverInfo,
