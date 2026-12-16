@@ -14,7 +14,7 @@ export const RecentInput = z.strictObject({
   }),
   limit: z.int().min(1).max(10).default(10).meta({
     description:
-      "Maximum entries from the upstream recent-race window, from 1 to 10. Defaults to 10; not exhaustive history.",
+      "Maximum entries from the upstream recent-race window, in upstream order. Set 1 to 10. Defaults to 10.",
   }),
 });
 
@@ -82,5 +82,7 @@ export const RecentOutputSchema = z.object({
     description:
       "True when the entire returned upstream window fits within the limit; never indicates exhaustive driver history.",
   }),
-  position_basis: z.literal("upstream"),
+  position_basis: z.literal("upstream").meta({
+    description: "Start and finish positions retain upstream indexing.",
+  }),
 });

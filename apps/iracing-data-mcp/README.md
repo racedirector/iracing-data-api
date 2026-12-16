@@ -325,7 +325,8 @@ restoring credentials or making API requests.
 Filters
 are source-specific: hosted supports car, track, session name, host and league;
 series supports series, race week, event types and official-only. Both support
-customer, team and category IDs. Use `find_reference` to resolve names to IDs.
+customer, team and category IDs. Use `find_reference` to resolve car, track and
+series names to IDs. Obtain customer and team IDs separately.
 Upstream hosted search also requires one of `cust_id`, `team_id`,
 `host_cust_id` or `session_name`; the MCP input schema rejects a hosted request
 without one. Rejected input returns `INVALID_INPUT` with bounded `details`

@@ -19,7 +19,7 @@ export function registerFindReference(
   registerApplicationTool(server, services, {
     name: "find_reference",
     description:
-      "Find cars, tracks, series or car classes by numeric ID or name/manufacturer/model keywords. Use for car logo, image and asset discovery or series metadata, not race-result inference. Returns bounded candidate IDs, names and available metadata/media resource URIs; read those with resource discovery/read support. A car logo is not necessarily a canonical manufacturer logo. Series identity does not guarantee current-season cars or schedules. available=false means the host did not configure that catalog; zero matches describe only its current snapshot. No media downloads.",
+      "Find cars, tracks, series or car classes by name, keyword or exact numeric ID. Returns matching IDs and names with links to available metadata and media listings. Read those listings for logo, image and other asset links.",
     inputSchema: FindReferenceInput,
     outputSchema: FindReferenceOutput,
     annotations: {
