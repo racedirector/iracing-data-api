@@ -1,5 +1,6 @@
 import type { RequestContext } from "./diagnostics/errors.js";
 import type { ReferenceQueries } from "./tools/find-reference/service.js";
+import type { MemberQueries } from "./tools/get-members/service.js";
 import type { RecentRaceQueries } from "./tools/get-recent-races/service.js";
 import type { RaceSearchQueries } from "./tools/search-race-results/service.js";
 import type { McpServer, AuthInfo } from "@modelcontextprotocol/server";
@@ -21,6 +22,15 @@ export interface IracingToolContext {
 
 /** The host selects independently implemented capabilities for each request. */
 export interface IracingToolServices {
+  /**
+   * Optional selector; get_members is advertised only when supplied.
+   * @param {IracingToolContext} context - Cancellation and host-selected request context.
+   * @returns {MemberQueries | Promise<MemberQueries>} Host-owned member lookup.
+   */
+  getMemberQueries?(
+    context: IracingToolContext,
+  ): MemberQueries | Promise<MemberQueries>;
+
   /**
    * Optional explicit selector; find_reference is advertised only when supplied.
    * @param {IracingToolContext} context - Cancellation and host-selected request context.

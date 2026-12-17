@@ -544,3 +544,34 @@ pnpm verify
 
 See [architecture](architecture.md), [agent guidance](AGENTS.md), and
 [the tool-authoring skill](../../.agents/skills/add-mcp-tool/SKILL.md).
+
+### Optional member batches for embedding hosts
+
+A host can construct `createMemberQueries(configuration)` with its own
+generated Fetch configuration and supply a request-local `getMemberQueries`
+selector alongside the required MCP services. Before enabling live lookup, the
+host must confirm provider authorization and consent for disclosing member data
+to the caller. The adapter makes one generated member request and follows its
+signed link. The shared reader checks HTTPS and expiry and requests that
+redirects be rejected. A live host must supply a Fetch implementation for the
+signed hop that sends no credentials and enforces the host's permitted
+destinations, response-body byte limit, and time limit. Stock Fetch alone does
+not provide those controls. The reference runtime leaves this tool disabled.
+
+Run a synthetic stdio lookup from the repository root:
+
+```sh
+pnpm --filter '@iracing-data/iracing-data-mcp...' build
+node --test --test-name-pattern='stdio synthetic get_members demo' \
+  apps/iracing-data-mcp/test/members.test.cjs
+```
+
+The demo sends `{"cust_ids":[91000001,91000003,91000001]}` and checks that
+positions one and three are confirmed while position two is unconfirmed.
+The stdio test also checks tool discovery with and without opt-in and rejects
+calls to unavailable tools. The in-memory MCP transport runs the remaining
+member cases through the same server factory and concrete Fetch adapter. Those
+cases exercise input validation before provider calls, exact ID matching,
+license projection and redaction, flag serialization, empty batches,
+malformed provider results, typed upstream and linked-fetch failures, signed-hop
+headers and redirect settings, cancellation, and both response-budget outcomes.
