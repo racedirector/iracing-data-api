@@ -1,9 +1,9 @@
-import { MemberApi } from "@iracing-data/api-client-fetch";
+import { Configuration, MemberApi } from "@iracing-data/api-client-fetch";
 import { ApplicationFailure } from "@iracing-data/mcp";
 import { mapUpstreamFailure } from "./errors.js";
 import { readLinkedData } from "./linked-response.js";
 import type {
-  Configuration,
+  ConfigurationParameters,
   IracingAPIResponse,
 } from "@iracing-data/api-client-fetch";
 import type { MemberQueries } from "@iracing-data/mcp";
@@ -40,4 +40,15 @@ export function createMemberQueries(
       }
     },
   };
+}
+
+/**
+ * Construct local stdio member queries with the selected account's token provider.
+ * @param {ConfigurationParameters["accessToken"]} accessToken - Account-scoped token provider.
+ * @returns {MemberQueries} Member queries for stock local stdio.
+ */
+export function createLocalMemberQueries(
+  accessToken: ConfigurationParameters["accessToken"],
+): MemberQueries {
+  return createMemberQueries(new Configuration({ accessToken }));
 }

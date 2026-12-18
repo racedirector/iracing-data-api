@@ -545,9 +545,20 @@ pnpm verify
 See [architecture](architecture.md), [agent guidance](AGENTS.md), and
 [the tool-authoring skill](../../.agents/skills/add-mcp-tool/SKILL.md).
 
+### Member batches over local stdio
+
+The stock stdio launcher exposes `get_members` using the same configured
+iRacing account as the other local tools. It accepts explicit customer IDs.
+Only follow the signed link returned by the authenticated member endpoint.
+The shared reader checks HTTPS and expiry, rejects redirects, and forwards no
+authorization headers or cookies. Local stdio uses this existing reader with
+request cancellation and the tool's 64 KiB result limit. The signed download
+itself has no hostname allowlist, byte cap, or separate timeout. The
+unauthenticated loopback HTTP listener omits `get_members`.
+
 ### Optional member batches for embedding hosts
 
-A host can construct `createMemberQueries(configuration)` with its own
+An embedding host can construct `createMemberQueries(configuration)` with its own
 generated Fetch configuration and supply a request-local `getMemberQueries`
 selector alongside the required MCP services. Before enabling live lookup, the
 host must confirm provider authorization and consent for disclosing member data
@@ -556,7 +567,7 @@ signed link. The shared reader checks HTTPS and expiry and requests that
 redirects be rejected. A live host must supply a Fetch implementation for the
 signed hop that sends no credentials and enforces the host's permitted
 destinations, response-body byte limit, and time limit. Stock Fetch alone does
-not provide those controls. The reference runtime leaves this tool disabled.
+not provide those controls.
 
 Run a synthetic stdio lookup from the repository root:
 
