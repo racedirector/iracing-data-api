@@ -75,7 +75,7 @@ directory after building.
 
 ## Development watch mode
 
-After building workspace dependencies with the command above, run:
+Run:
 
 ```sh
 pnpm --filter @iracing-data/iracing-data-mcp dev
@@ -83,7 +83,7 @@ pnpm --filter @iracing-data/iracing-data-mcp dev
 pnpm --filter @iracing-data/iracing-data-mcp dev --transport http
 ```
 
-The command builds the app, starts `serve`, and rebuilds/restarts when `src/`,
+The command builds the app and its workspace dependencies, starts `serve`, and rebuilds/restarts when `src/`,
 `tsconfig.build.json`, or `package.json` changes. It keeps watching after build
 errors; fix the error and save again. Generated `dist/` changes do not trigger
 restart loops. Workspace dependencies are not watched. Stop with Ctrl+C.

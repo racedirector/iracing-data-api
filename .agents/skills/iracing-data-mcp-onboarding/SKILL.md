@@ -54,9 +54,9 @@ request context. See the app's composition tests for these lifetime guarantees.
 
 ## HTTP
 
-For local development after the workspace dependency build, use
+For local development, use
 `pnpm --filter @iracing-data/iracing-data-mcp dev --transport http`.
-This builds and watches app source/configuration, restarting the listener on
+This builds the app and its workspace dependencies and watches app source/configuration, restarting the listener on
 changes (including recovery after build errors). It does not watch dependencies.
 The development launcher loads the root `.env` without overriding inherited
 values and runs from the repository root, matching root-relative credential paths

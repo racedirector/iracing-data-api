@@ -4,6 +4,36 @@ const path = require("node:path");
 const test = require("node:test");
 const { pathToFileURL } = require("node:url");
 
+test("development launcher builds the host and its workspace dependencies before startup", () => {
+  const packageDirectory = path.resolve(__dirname, "..");
+  const launcher = pathToFileURL(
+    path.join(packageDirectory, "scripts/dev.mjs"),
+  ).href;
+  const result = spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "-e",
+      `
+      import assert from "node:assert/strict";
+      import childProcess from "node:child_process";
+      import { syncBuiltinESMExports } from "node:module";
+      childProcess.spawnSync = (binary, args, options) => {
+        assert.equal(binary, "pnpm");
+        assert.deepEqual(args, ["--filter", "@iracing-data/iracing-data-mcp...", "build"]);
+        assert.deepEqual(options.stdio, ["ignore", 2, 2]);
+        return { status: 42 };
+      };
+      syncBuiltinESMExports();
+      await import(${JSON.stringify(launcher)});
+      `,
+    ],
+    { cwd: packageDirectory, encoding: "utf8" },
+  );
+  assert.equal(result.status, 42, result.stderr);
+  assert.equal(result.stdout, "");
+});
+
 test("Inspector modes launch from the repository root without overriding credential selection", () => {
   const packageDirectory = path.resolve(__dirname, "..");
   const root = path.resolve(packageDirectory, "../..");

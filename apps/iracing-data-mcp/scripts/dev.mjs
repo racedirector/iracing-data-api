@@ -3,10 +3,14 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 // Keep build output off the MCP protocol's stdout.
-const build = spawnSync("pnpm", ["build"], {
-  cwd: new URL("..", import.meta.url),
-  stdio: ["ignore", 2, 2],
-});
+const build = spawnSync(
+  "pnpm",
+  ["--filter", "@iracing-data/iracing-data-mcp...", "build"],
+  {
+    cwd: new URL("..", import.meta.url),
+    stdio: ["ignore", 2, 2],
+  },
+);
 
 if (build.error) {
   console.error(build.error);

@@ -22,6 +22,7 @@ export async function handleGetMembers(
   const requested = new Set(input.cust_ids);
 
   signal.throwIfAborted();
+
   const raw = await queries.getMembers({
     custIds: [...requested],
     includeLicenses: input.include_licenses,
@@ -29,20 +30,25 @@ export async function handleGetMembers(
   });
 
   signal.throwIfAborted();
+
   const batch = MemberBatchSchema.safeParse(raw);
 
   if (!batch.success || batch.data.cust_ids.some((id) => !requested.has(id))) {
     return { ok: false, error: { code: "DATA_RESOLUTION_FAILED" } };
   }
 
-  const members = new Map<number, (typeof batch.data.members)[number]>();
-
-  for (const member of batch.data.members) {
-    if (!requested.has(member.cust_id) || members.has(member.cust_id)) {
-      return { ok: false, error: { code: "DATA_RESOLUTION_FAILED" } };
+  const members = batch.data.members.reduce<
+    Map<number, (typeof batch.data.members)[number]> | undefined
+  >((acc, member) => {
+    if (!acc || !requested.has(member.cust_id) || acc.has(member.cust_id)) {
+      return undefined;
     }
 
-    members.set(member.cust_id, member);
+    return acc.set(member.cust_id, member);
+  }, new Map());
+
+  if (!members) {
+    return { ok: false, error: { code: "DATA_RESOLUTION_FAILED" } };
   }
 
   return {
