@@ -12,6 +12,7 @@ import { createAssetCatalogs } from "../../../adapters/assets.js";
 import { createReferenceCatalogs } from "../../../adapters/catalog.js";
 import { createFetchQueries } from "../../../adapters/fetch.js";
 import { createAssetMediaReader } from "../../../adapters/media.js";
+import { createLocalMemberQueries } from "../../../adapters/members.js";
 import { createReferenceDocuments } from "../../../adapters/reference-documents.js";
 import { createMcpServices } from "../../../composition.js";
 import { registerStaticCacheRefresh } from "../../../refresh/index.js";
@@ -107,12 +108,14 @@ export function createServeCommand({
 export type CreateMcpServerOptions = CreateServeTokenProviderOptions & {
   outputDirectory: string;
   staticCacheRefresh: boolean;
+  transport: "stdio" | "http";
 };
 
 function createMcpServer({
   sessionKey,
   outputDirectory,
   staticCacheRefresh,
+  transport,
   ...options
 }: CreateMcpServerOptions) {
   const tokenResolver = createServeTokenProvider({
@@ -128,6 +131,12 @@ function createMcpServer({
     createFetchQueries(tokenResolver),
     createCatalogReferenceQueries(catalogs, assetCatalogs),
   );
+
+  if (transport === "stdio") {
+    const memberQueries = createLocalMemberQueries(tokenResolver);
+
+    services.getMemberQueries = () => memberQueries;
+  }
 
   const documents = createReferenceDocuments(outputDirectory, tokenResolver);
 

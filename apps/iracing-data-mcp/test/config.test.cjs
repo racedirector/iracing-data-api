@@ -38,7 +38,7 @@ test("local stdio capabilities are constructed lazily without network calls", as
   assert.equal(typeof queries.raceSearchQueries.search, "function");
 });
 
-test("local stdio executable omits self lookup and rejects calls before fetching", async (t) => {
+test("stock stdio exposes member lookup and rejects invalid calls before fetching", async (t) => {
   const fixture = await localSession(t);
   const { Client } = await import("@modelcontextprotocol/client");
   const { StdioClientTransport } =
@@ -50,7 +50,7 @@ test("local stdio executable omits self lookup and rejects calls before fetching
     cwd: path.resolve(__dirname, "../../.."),
     env: {
       ...fixture.env,
-      NODE_OPTIONS: `--import=${JSON.stringify(path.resolve(__dirname, "fixtures/reject-fetch.mjs"))}`,
+      NODE_OPTIONS: `--import=${JSON.stringify(path.resolve(__dirname, "fixtures/members-fetch.mjs"))}`,
     },
     stderr: "pipe",
   });
@@ -66,6 +66,7 @@ test("local stdio executable omits self lookup and rejects calls before fetching
       [
         "get_recent_races",
         "search_race_results",
+        "get_members",
         "find_reference",
         "refresh_static_cache",
       ],
@@ -74,11 +75,28 @@ test("local stdio executable omits self lookup and rejects calls before fetching
       client.callTool({ name: "get_my_driver", arguments: {} }),
       { code: -32602, message: /Tool get_my_driver not found/ },
     );
+    for (const args of [{}, { cust_ids: [0] }]) {
+      const invalid = await client.callTool({
+        name: "get_members",
+        arguments: args,
+      });
+      assert.equal(invalid.structuredContent.error.code, "INVALID_INPUT");
+    }
+    assert.doesNotMatch(stderr, /Member fixture fetch/);
+
+    const result = await client.callTool({
+      name: "get_members",
+      arguments: { cust_ids: [91000001, 91000002] },
+    });
+    assert.deepEqual(result.structuredContent.results, [
+      { cust_id: 91000001, status: "confirmed" },
+      { cust_id: 91000002, status: "unconfirmed" },
+    ]);
+    assert.doesNotMatch(JSON.stringify(result), /Fixture Driver/);
   } finally {
     await client.close();
   }
-  assert.match(stderr, /Offline fetch fixture active/);
-  assert.doesNotMatch(stderr, /Unexpected upstream fetch/);
+  assert.equal((stderr.match(/Member fixture fetch/g) ?? []).length, 2);
 });
 
 test("local stdio requires a customer ID and forwards it to recent races", async (t) => {
@@ -148,7 +166,7 @@ test("explicit credential path overrides an invalid environment path", async (t)
 
   try {
     await client.connect(transport);
-    assert.equal((await client.listTools()).tools.length, 4);
+    assert.equal((await client.listTools()).tools.length, 5);
   } finally {
     await client.close();
   }
@@ -192,7 +210,7 @@ test("dotenv CLI loads environment outside the MCP executable and respects inher
     });
     try {
       await client.connect(transport);
-      assert.equal((await client.listTools()).tools.length, 4);
+      assert.equal((await client.listTools()).tools.length, 5);
       if (inherited) {
         const result = await client.callTool({
           name: "get_recent_races",
