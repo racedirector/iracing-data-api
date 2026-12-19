@@ -64,6 +64,9 @@ export async function handleGetMembers(
         return {
           cust_id,
           status: "confirmed",
+          ...(member.display_name !== undefined
+            ? { display_name: member.display_name }
+            : {}),
           ...(input.include_licenses && member.licenses !== undefined
             ? { licenses: member.licenses }
             : {}),

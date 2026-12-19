@@ -118,7 +118,7 @@ function resultRows(result) {
   );
   assert.doesNotMatch(
     JSON.stringify(result),
-    /display_name|helmet|cpi|fixture-token|signature=/,
+    /helmet|cpi|fixture-token|signature=/,
   );
   return result.structuredContent.results;
 }
@@ -139,7 +139,7 @@ test("get_members is advertised only with an explicit capability", async (t) => 
   assert.equal(present.requests.length, 0);
 });
 
-test("get_members projects licenses, preserves order and performs one credentialless signed hop", async (t) => {
+test("get_members projects names and licenses, preserves order and performs one credentialless signed hop", async (t) => {
   const { call, requests, state } = await fixture(t);
   state.body = batch([
     row(second, [{ ...license, cpi: 42.6 }]),
@@ -148,6 +148,7 @@ test("get_members projects licenses, preserves order and performs one credential
   const confirmedFirst = {
     status: "confirmed",
     cust_id: first,
+    display_name: "Fixture Driver",
     licenses: [{ ...license, irating: 1532 }],
   };
   assert.deepEqual(
@@ -160,7 +161,12 @@ test("get_members projects licenses, preserves order and performs one credential
     [
       confirmedFirst,
       { status: "unconfirmed", cust_id: missing },
-      { status: "confirmed", cust_id: second, licenses: [license] },
+      {
+        status: "confirmed",
+        cust_id: second,
+        display_name: "Fixture Driver",
+        licenses: [license],
+      },
       confirmedFirst,
     ],
   );
@@ -197,13 +203,35 @@ test("get_members projects licenses, preserves order and performs one credential
         ? { cust_ids: [first] }
         : { cust_ids: [first], include_licenses: flag };
     assert.deepEqual(resultRows(await call(args)), [
-      { status: "confirmed", cust_id: first },
+      {
+        status: "confirmed",
+        cust_id: first,
+        display_name: "Fixture Driver",
+      },
     ]);
     assert.equal(
       requests.at(-2).target.searchParams.get("include_licenses"),
       flag === undefined ? null : String(flag),
     );
   }
+});
+
+test("get_members preserves supplied display names and accepts missing names", async (t) => {
+  const { call, state } = await fixture(t);
+  const displayName = "Élodie O’Connor";
+  state.body = batch([
+    { ...row(first), display_name: displayName },
+    { cust_id: second },
+  ]);
+  assert.deepEqual(
+    resultRows(await call({ cust_ids: [first, second, missing, first] })),
+    [
+      { status: "confirmed", cust_id: first, display_name: displayName },
+      { status: "confirmed", cust_id: second },
+      { status: "unconfirmed", cust_id: missing },
+      { status: "confirmed", cust_id: first, display_name: displayName },
+    ],
+  );
 });
 
 test("get_members rejects invalid input before effects and keeps the shared output budget", async (t) => {
@@ -243,6 +271,15 @@ test("get_members rejects invalid input before effects and keeps the shared outp
   );
   assert.equal(errorCode(await call(args)), "RESPONSE_LIMIT_EXCEEDED");
   assert.equal(requests.length, 4);
+
+  state.body = batch(
+    ids.map((id) => ({ ...row(id), display_name: "É".repeat(1000) })),
+  );
+  assert.equal(
+    errorCode(await call({ cust_ids: ids })),
+    "RESPONSE_LIMIT_EXCEEDED",
+  );
+  assert.equal(requests.length, 6);
 });
 
 test("get_members fails safely for malformed or contradictory rows and upstream errors", async (t) => {
@@ -256,6 +293,8 @@ test("get_members fails safely for malformed or contradictory rows and upstream 
     batch([row(second)], [first]),
     batch([row(first), row(first)], [first]),
     batch([row(first, null)]),
+    batch([{ ...row(first), display_name: 42 }]),
+    batch([{ ...row(first), display_name: null }]),
     batch([row(first, [{ ...license, safety_rating: "3.21" }])]),
   ]) {
     state.body = body;
@@ -340,7 +379,7 @@ test(
         if (members) {
           assert.equal(
             members.description,
-            "Look up iRacing members by customer ID. Accepts 1–40 IDs and can include license data.",
+            "Look up iRacing members by customer ID. Accepts 1–40 IDs, returns display names when supplied, and can include license data.",
           );
           assert.equal(
             members.outputSchema.properties.results.description,
@@ -359,9 +398,17 @@ test(
           });
         if (mode === "members") {
           assert.deepEqual(resultRows(await call()), [
-            { cust_id: first, status: "confirmed" },
+            {
+              cust_id: first,
+              status: "confirmed",
+              display_name: "Fixture Driver",
+            },
             { cust_id: missing, status: "unconfirmed" },
-            { cust_id: first, status: "confirmed" },
+            {
+              cust_id: first,
+              status: "confirmed",
+              display_name: "Fixture Driver",
+            },
           ]);
         } else {
           await assert.rejects(call(), {

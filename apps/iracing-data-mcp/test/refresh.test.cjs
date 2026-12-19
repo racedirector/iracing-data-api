@@ -406,6 +406,7 @@ test("actual stdio executable advertises local refresh without reading credentia
     [
       "get_recent_races",
       "search_race_results",
+      "get_members",
       "find_reference",
       "refresh_static_cache",
     ],

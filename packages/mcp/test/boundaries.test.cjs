@@ -73,6 +73,47 @@ test("caller-owned server exposes explicit tools and accepts neighboring registr
   assert.equal(typeof f.api.createIracingMcpServer, "function");
 });
 
+test("member lookup allowlists display names without exposing unrelated provider fields", async (t) => {
+  const f = await fixture(t, {
+    getMemberQueries: () => ({
+      getMembers: async () => ({
+        success: true,
+        cust_ids: [1, 2],
+        members: [
+          { cust_id: 2 },
+          {
+            cust_id: 1,
+            display_name: "Fixture Driver",
+            helmet: { pattern: 7 },
+            licenses: [],
+          },
+        ],
+      }),
+    }),
+  });
+  const tool = (await f.client.listTools()).tools.find(
+    (entry) => entry.name === "get_members",
+  );
+  const confirmed = tool.outputSchema.properties.results.items.oneOf.find(
+    (entry) => entry.properties.status.const === "confirmed",
+  );
+  assert.equal(confirmed.properties.display_name.type, "string");
+  assert.ok(!confirmed.required.includes("display_name"));
+  const result = await f.call("get_members", { cust_ids: [1, 2, 3, 1] });
+  assert.notEqual(result.isError, true);
+  assert.deepEqual(result.structuredContent.results, [
+    { status: "confirmed", cust_id: 1, display_name: "Fixture Driver" },
+    { status: "confirmed", cust_id: 2 },
+    { status: "unconfirmed", cust_id: 3 },
+    { status: "confirmed", cust_id: 1, display_name: "Fixture Driver" },
+  ]);
+  assert.deepEqual(
+    JSON.parse(result.content[0].text),
+    result.structuredContent,
+  );
+  assert.doesNotMatch(JSON.stringify(result), /helmet|licenses/);
+});
+
 test("optional reference lookup uses the same strict, bounded caller-owned tool boundary", async (t) => {
   let selected = 0;
   const f = await fixture(t, {
