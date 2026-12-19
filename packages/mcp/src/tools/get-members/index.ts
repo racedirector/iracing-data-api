@@ -19,7 +19,7 @@ export function registerGetMembers(
   registerApplicationTool(server, services, {
     name: "get_members",
     description:
-      "Look up iRacing members by customer ID. Accepts 1–40 IDs and can include license data.",
+      "Look up iRacing members by customer ID. Accepts 1–40 IDs, returns display names when supplied, and can include license data.",
     inputSchema: MembersInput,
     outputSchema: MembersOutput,
     annotations: {

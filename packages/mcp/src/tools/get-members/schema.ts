@@ -21,6 +21,7 @@ const LicenseFields = {
 
 const SourceMember = z.object({
   cust_id: Id,
+  display_name: z.string().optional(),
   licenses: z.array(z.object(LicenseFields)).optional(),
 });
 
@@ -31,7 +32,7 @@ export const MemberBatchSchema = z.object({
   members: z.array(SourceMember),
 });
 
-/** Ordered member outcomes with an allowlisted license projection. */
+/** Ordered member outcomes with allowlisted names and optional licenses. */
 export const MembersOutput = z.strictObject({
   results: z
     .array(
@@ -39,6 +40,7 @@ export const MembersOutput = z.strictObject({
         z.strictObject({
           status: z.literal("confirmed"),
           cust_id: Id,
+          display_name: z.string().optional(),
           licenses: z.array(z.strictObject(LicenseFields)).optional(),
         }),
         z.strictObject({

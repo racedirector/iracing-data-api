@@ -89,10 +89,14 @@ test("stock stdio exposes member lookup and rejects invalid calls before fetchin
       arguments: { cust_ids: [91000001, 91000002] },
     });
     assert.deepEqual(result.structuredContent.results, [
-      { cust_id: 91000001, status: "confirmed" },
+      {
+        cust_id: 91000001,
+        status: "confirmed",
+        display_name: "Fixture Driver",
+      },
       { cust_id: 91000002, status: "unconfirmed" },
     ]);
-    assert.doesNotMatch(JSON.stringify(result), /Fixture Driver/);
+    assert.doesNotMatch(JSON.stringify(result), /helmet|cpi/);
   } finally {
     await client.close();
   }
