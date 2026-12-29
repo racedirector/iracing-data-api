@@ -31,8 +31,13 @@ uses the CLI for initial credential acquisition, independently of file loading.
 The OAuth client restores sessions
 and persists refreshed credentials through its token-document session store.
 The shared `access-token.ts` provider retains one client and injected store/key
-per credential owner. Propagate restoration failures; host code owns diagnostics.
-The document store loads once; restart after external credential replacement.
+per credential owner and propagates restoration failures; host code owns
+diagnostics. Local file-backed stdio/HTTP serve uses `local-access-token.ts`:
+restore a fresh document store per serialized invocation so external CLI logins
+are observed without restart, and classify restoration failures as
+`AUTHORIZATION_REQUIRED` / `TOKEN_REFRESH_FAILED` with actionable stderr
+diagnostics while tool results retain safe policy messages. Do not add a file
+watcher or background reload loop.
 Only concrete
 adapters in `src/adapters` may select a generated Fetch client.
 

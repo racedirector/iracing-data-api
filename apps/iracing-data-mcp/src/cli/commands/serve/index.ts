@@ -4,10 +4,8 @@ import {
   createCatalogReferenceQueries,
   createIracingMcpServer,
 } from "@iracing-data/mcp";
-import { OAuthTokenDocumentSessionStore } from "@iracing-data/oauth-client";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import * as z from "zod";
-import { createTokenProvider } from "../../../access-token.js";
 import { createAssetCatalogs } from "../../../adapters/assets.js";
 import { createReferenceCatalogs } from "../../../adapters/catalog.js";
 import { createFetchQueries } from "../../../adapters/fetch.js";
@@ -15,6 +13,7 @@ import { createAssetMediaReader } from "../../../adapters/media.js";
 import { createLocalMemberQueries } from "../../../adapters/members.js";
 import { createReferenceDocuments } from "../../../adapters/reference-documents.js";
 import { createMcpServices } from "../../../composition.js";
+import { createLocalFileTokenProvider } from "../../../local-access-token.js";
 import { registerStaticCacheRefresh } from "../../../refresh/index.js";
 import { createHttpListener } from "../../http.js";
 import * as commandOptions from "./options.js";
@@ -168,14 +167,8 @@ function createServeTokenProvider(options: CreateServeTokenProviderOptions) {
     return () => Promise.resolve(options.accessToken);
   }
 
-  // !!!: Credentials file is only accessible when we determine it's not an access token provider.
-  const sessionStore = new OAuthTokenDocumentSessionStore({
+  return createLocalFileTokenProvider({
     filePath: options.credentialsFile,
-    sessionKey: options.sessionKey,
-  });
-
-  return createTokenProvider({
-    sessionStore,
     sessionKey: options.sessionKey,
     clientId: options.clientMetadata.clientId,
     clientSecret: options.clientMetadata.clientSecret,
