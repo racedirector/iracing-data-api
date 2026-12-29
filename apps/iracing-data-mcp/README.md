@@ -136,8 +136,12 @@ For initial login use `pnpm iracing-data auth login --scope iracing.auth`.
 Credential files must satisfy the OAuth document reader's checks (on POSIX:
 current-user-owned directory mode `0700` and file mode `0600`, no symlinks).
 See [CLI login setup](../iracing-data-cli/README.md#build-and-run-locally) for acquisition.
-After fixing configuration or replacing a credential document, restart the
-MCP process to create a fresh credential owner.
+After changing configuration such as the credential-path selection, restart the
+MCP process to create a fresh credential owner. When file-backed OAuth is in use
+(not an explicit `IRACING_ACCESS_TOKEN`), replacing the selected credential
+document at the same path is observed on the next invocation without restarting.
+Avoid replacing the document while a refresh is in flight; cross-process write
+coordination is not provided.
 
 ## Finding reference metadata and assets
 

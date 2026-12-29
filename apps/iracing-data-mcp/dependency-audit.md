@@ -54,10 +54,11 @@ changes for this branch. Grant behavior and MCP core contracts are unchanged.
 
 ## Post-audit update (2026-12-29)
 
-The public helper exports remain removed. The local `serve` command now uses the
-internal `src/local-access-token.ts` provider to restore a fresh document store
-per serialized invocation, so external CLI credential replacement is observed
-without restarting, and to classify restoration failures as
+The public helper exports remain removed. When `serve` uses a stored OAuth
+session, the internal `src/local-access-token.ts` provider restores a fresh
+document store per serialized invocation, so external CLI credential replacement
+is observed without restarting, and classifies restoration failures as
 `AUTHORIZATION_REQUIRED` / `TOKEN_REFRESH_FAILED` with actionable stderr
-diagnostics. The public `createTokenProvider` still accepts an injected store
-and retains its lifecycle.
+diagnostics. An explicit `IRACING_ACCESS_TOKEN` selects that token instead, so
+credential-document replacement has no effect in that mode. The public
+`createTokenProvider` still accepts an injected store and retains its lifecycle.
