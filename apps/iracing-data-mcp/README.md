@@ -53,19 +53,23 @@ iracing-data-mcp serve --credentials /absolute/path/to/credentials.json
 
 Selection order is `--credentials`, then `IRACING_CREDENTIALS`, then
 the dedicated MCP default. Relative paths resolve from the process working
-directory. There is no fallback to another credential file. Restart the
-MCP process after selecting a different path or replacing the document.
-The retained session store loads once; it does not watch or reload the file.
-The OAuth client coordinates concurrent refreshes within the local connection
-and refreshes expired
-access tokens during restoration; it does not use an early-refresh window.
+directory. There is no fallback to another credential file. Restart the MCP
+process after selecting a different path. Each tool invocation restores the
+selected file through a fresh secure store, serialized within the local
+connection so concurrent requests observe persisted refresh-token rotation and
+external CLI logins are observed without reconnecting. The OAuth client
+refreshes expired access tokens during restoration; it does not use an
+early-refresh window.
 
 The serve command validates its options before opening a transport. Credential
 documents are read on demand through the OAuth client's secure document store;
 starting the transport does not prove the credentials are present or usable.
-The provider propagates OAuth/storage failures to its caller without logging
-or custom error translation. The host owns diagnostics; tool adapters still
-apply the existing safe MCP error projection.
+Local restoration failures report the selected document, OAuth error code and
+message on stderr; the original error is retained as the cause, and token
+documents or raw error objects are never logged. Missing sessions have a
+distinct actionable diagnostic. MCP tool results still use
+`AUTHORIZATION_REQUIRED` or `TOKEN_REFRESH_FAILED` with safe policy messages,
+not `INTERNAL_ERROR` or raw local details.
 
 The stdio process writes MCP protocol messages only to stdout. It does not
 listen on a port or start a browser login. Configure your MCP client to run
@@ -132,8 +136,12 @@ For initial login use `pnpm iracing-data auth login --scope iracing.auth`.
 Credential files must satisfy the OAuth document reader's checks (on POSIX:
 current-user-owned directory mode `0700` and file mode `0600`, no symlinks).
 See [CLI login setup](../iracing-data-cli/README.md#build-and-run-locally) for acquisition.
-After fixing configuration or replacing a credential document, restart the
-MCP process to create a fresh credential owner.
+After changing configuration such as the credential-path selection, restart the
+MCP process to create a fresh credential owner. When file-backed OAuth is in use
+(not an explicit `IRACING_ACCESS_TOKEN`), replacing the selected credential
+document at the same path is observed on the next invocation without restarting.
+Avoid replacing the document while a refresh is in flight; cross-process write
+coordination is not provided.
 
 ## Finding reference metadata and assets
 
@@ -480,11 +488,14 @@ serveStdio(createServer);
 createMcpHandler(createServer);
 ```
 
-`credentialsPath` and `clientMetadata` are host configuration. The CLI uses
-this same token-provider implementation with its selected document store.
-Stored-session restoration does not require a redirect URI or password-grant
-credentials; an omitted redirect URI retains the `http://127.0.0.1` fallback.
-Initial credential acquisition remains a separate CLI step. Existing
+`credentialsPath` and `clientMetadata` are host configuration. The generic
+`createTokenProvider` retains the injected session store for that credential
+owner and does not watch or reload it; a host that needs external file
+replacement to be observed per invocation must supply a fresh store or use the
+local serve command's file-backed provider. Stored-session restoration does not
+require a redirect URI or password-grant credentials; an omitted redirect URI
+retains the `http://127.0.0.1` fallback. Initial credential acquisition remains a
+separate CLI step. Existing
 actor-based composition remains available to custom hosts; HTTP transport
 and stdio transports require only the resolved tool services.
 The serve command injects the same reference catalogs for both transports, sharing

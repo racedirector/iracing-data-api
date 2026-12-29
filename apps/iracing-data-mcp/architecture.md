@@ -46,9 +46,14 @@ The CLI reads only its supplied environment; dotenv CLI loads `.env` externally.
 Credential documents are read on demand. The OAuth client owns restoration,
 refresh coordination, and persistence of rotated credentials. Initial credential
 acquisition remains a separate CLI login step.
-The document store loads once per owner; restart the process after replacing its
-file. The token provider propagates restoration failures unchanged and does not
-log them. Storage quarantine remains owned by the injected store.
+The local file-backed provider creates a fresh document store per invocation and
+serializes restoration within the connection, so external CLI logins are
+observed without a restart while concurrent requests still observe rotated
+tokens. Restoration failures are classified as `AUTHORIZATION_REQUIRED` or
+`TOKEN_REFRESH_FAILED` with actionable local stderr diagnostics; token documents
+and raw errors are never logged. The generic `createTokenProvider` retains its
+injected store lifecycle and propagates restoration failures unchanged. Storage
+quarantine remains owned by the injected store.
 
 The official MCP SDK owns protocol handling. There is no custom dispatcher,
 session registry, OAuth resource endpoint, or JWT verifier in this app.

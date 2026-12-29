@@ -51,3 +51,14 @@ TypeScript's `noUnusedLocals` and `noUnusedParameters` checks also pass.
 
 Public credential-helper removal and stdio option changes are intentional API
 changes for this branch. Grant behavior and MCP core contracts are unchanged.
+
+## Post-audit update (2026-12-29)
+
+The public helper exports remain removed. When `serve` uses a stored OAuth
+session, the internal `src/local-access-token.ts` provider restores a fresh
+document store per serialized invocation, so external CLI credential replacement
+is observed without restarting, and classifies restoration failures as
+`AUTHORIZATION_REQUIRED` / `TOKEN_REFRESH_FAILED` with actionable stderr
+diagnostics. An explicit `IRACING_ACCESS_TOKEN` selects that token instead, so
+credential-document replacement has no effect in that mode. The public
+`createTokenProvider` still accepts an injected store and retains its lifecycle.
